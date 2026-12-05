@@ -726,7 +726,7 @@ const ProjectWorkflowTree = React.forwardRef<HTMLDivElement, ProjectWorkflowTree
         role="region"
         aria-label={`Interactive project workflow canvas for ${clientName} ${taskTitle}`}
         className={cn(
-          "relative h-full min-h-[620px] w-full select-none overflow-hidden antialiased",
+          "relative h-full min-h-[620px] w-full select-none overflow-x-auto overflow-y-hidden antialiased",
           className
         )}
         style={{
@@ -755,7 +755,7 @@ const ProjectWorkflowTree = React.forwardRef<HTMLDivElement, ProjectWorkflowTree
           onPointerUp={handleCanvasPointerUp}
           onPointerCancel={handleCanvasPointerUp}
           className={cn(
-            "relative hidden h-full min-h-[620px] w-full overflow-hidden md:block",
+            "relative hidden h-full min-h-[620px] min-w-[900px] w-full overflow-hidden md:block",
             interactive && (isPanning ? "cursor-grabbing" : "cursor-grab")
           )}
           style={{ touchAction: "none" }}
