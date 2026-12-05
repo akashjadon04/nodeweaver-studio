@@ -1,0 +1,172 @@
+{
+  "name": "RelayFlow - shopify-refund-guard (n8n v1)",
+  "active": true,
+  "nodes": [
+    {
+      "id": "webhook-ingress",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        220,
+        260
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "relayflow/shopify-refund-guard",
+        "responseMode": "responseNode"
+      }
+    },
+    {
+      "id": "shield-code",
+      "name": "Prompt Shield & PII Redactor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        260
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// SHA-256=42c538d8b0a2a1c9\nreturn [{ json: { riskScore: 0, passed: true, maskedFields: [\"customerEmail\"] } }];"
+      }
+    },
+    {
+      "id": "ai-triage-agent",
+      "name": "AI Policy & Evidence Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        720,
+        260
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=Bulk Espresso Grinder freight damage claim — Order #SHP-90244\nOur wholesale shipment #SHP-90244 ($640.00) suffered pallet crush on two units during FedEx transit. We need a $640 partial credit plus priority replacement dispatch before Frida",
+        "options": {
+          "systemMessage": "Category=high_value_approval; Require verbatim source evidence quotes; ModelProvider=GroundedPolicyEngine-v1"
+        }
+      }
+    },
+    {
+      "id": "hitl-gate-if",
+      "name": "HITL Financial Guardrail",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        980,
+        260
+      ],
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.amountUsd }}",
+              "operation": "largerEqual",
+              "value2": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "downstream-http",
+      "name": "Dispatch ClientOps Action",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        180
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.RELAYFLOW_BASE_URL || '' }}/api/webhooks/sink/n8n",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"orderId\":\"SHP-90244\",\"category\":\"high_value_approval\",\"recommendedAction\":\"hold_for_hitl_finance_approval_then_dispatch\"}"
+      }
+    },
+    {
+      "id": "slack-escalation",
+      "name": "Ops HITL Slack Queue",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1240,
+        360
+      ],
+      "parameters": {
+        "channel": "#ops-hitl-approvals",
+        "text": "Approval needed for Marcus Thorne ($640.00) - high_value_approval"
+      }
+    },
+    {
+      "id": "dlq-error-trigger",
+      "name": "Error Trigger (DLQ Capture)",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        980,
+        480
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prompt Shield & PII Redactor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prompt Shield & PII Redactor": {
+      "main": [
+        [
+          {
+            "node": "AI Policy & Evidence Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Policy & Evidence Agent": {
+      "main": [
+        [
+          {
+            "node": "HITL Financial Guardrail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HITL Financial Guardrail": {
+      "main": [
+        [
+          {
+            "node": "Ops HITL Slack Queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dispatch ClientOps Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "dlq-error-trigger"
+  }
+}

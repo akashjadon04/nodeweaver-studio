@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "zapier-spec-v1",
+  "title": "RelayFlow - shopify-refund-guard (Zapier Zap)",
+  "status": "paused_for_hitl",
+  "trigger": {
+    "app": "Webhooks by Zapier",
+    "event": "catch_hook",
+    "webhookPath": "/api/webhooks/sink/zapier?scenario=shopify-refund-guard"
+  },
+  "steps": [
+    {
+      "position": 2,
+      "app": "Filter by Zapier",
+      "action": "continue_if",
+      "params": {
+        "field": "shield_passed",
+        "condition": "BOOLEAN_TRUE",
+        "value": "true"
+      }
+    },
+    {
+      "position": 3,
+      "app": "Formatter by Zapier",
+      "action": "utilities.extract_pattern",
+      "params": {
+        "category": "high_value_approval",
+        "evidenceCount": 1
+      }
+    },
+    {
+      "position": 4,
+      "app": "Paths by Zapier",
+      "action": "branch_on_threshold",
+      "params": {
+        "branchA": "amountUsd < 100 -> Auto Dispatch HubSpot + Slack",
+        "branchB": "amountUsd >= 100 -> Pause in HITL Approval Queue"
+      }
+    },
+    {
+      "position": 5,
+      "app": "HubSpot / Webhooks by Zapier",
+      "action": "custom_post_request",
+      "params": {
+        "endpoint": "/api/webhooks/sink/zapier",
+        "contactEmail": "marcus.thorne@acmeretail.io",
+        "recommendedAction": "hold_for_hitl_finance_approval_then_dispatch"
+      }
+    }
+  ]
+}

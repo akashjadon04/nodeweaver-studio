@@ -1,0 +1,24 @@
+services:
+  relayflow:
+    build: .
+    ports:
+      - "3005:3005"
+    environment:
+      - N8N_WEBHOOK_URL=http://n8n:5678/webhook/relayflow
+      - RELAYFLOW_AUDIT_SECRET=${RELAYFLOW_AUDIT_SECRET:-relayflow-docker-hmac}
+    depends_on:
+      - n8n
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    ports:
+      - "127.0.0.1:5679:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - WEBHOOK_URL=http://localhost:5679/
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+volumes:
+  n8n_data:

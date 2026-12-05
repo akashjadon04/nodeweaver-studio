@@ -1,0 +1,107 @@
+{
+  "name": "RelayFlow - shopify-refund-guard (Make.com Blueprint)",
+  "flow": [
+    {
+      "id": 1,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "parameters": {
+        "hook": "relayflow_shopify-refund-guard"
+      },
+      "mapper": {
+        "eventId": "evt_shopify_dmg_01",
+        "source": "shopify.webhooks/orders_updated"
+      },
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true
+      },
+      "mapper": {
+        "url": "/api/mcp",
+        "method": "POST",
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"method\":\"tools/call\",\"tool\":\"verify_policy_evidence\",\"payloadHash\":\"a6543a9a4459d342\"}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "parameters": {},
+      "mapper": {},
+      "metadata": {
+        "designer": {
+          "x": 600,
+          "y": 0
+        }
+      },
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 4,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {},
+              "mapper": {
+                "url": "/api/webhooks/sink/make",
+                "action": "issue_instant_replacement_and_tag_shopify",
+                "amountUsd": 68.5
+              },
+              "metadata": {
+                "designer": {
+                  "x": 900,
+                  "y": -120
+                }
+              }
+            },
+            {
+              "id": 5,
+              "module": "builtin:Break",
+              "version": 1,
+              "parameters": {
+                "retryAttempts": 3,
+                "intervalSeconds": 30,
+                "storeIncompleteExecution": true
+              },
+              "mapper": {
+                "dlqReason": "Downstream API error captured in Make Break DLQ"
+              },
+              "metadata": {
+                "designer": {
+                  "x": 900,
+                  "y": 120
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true
+    }
+  }
+}

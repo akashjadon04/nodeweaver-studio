@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "zapier-spec-v1",
+  "title": "RelayFlow - typeform-lead-enrichment (Zapier Zap)",
+  "status": "on",
+  "trigger": {
+    "app": "Webhooks by Zapier",
+    "event": "catch_hook",
+    "webhookPath": "/api/webhooks/sink/zapier?scenario=typeform-lead-enrichment"
+  },
+  "steps": [
+    {
+      "position": 2,
+      "app": "Filter by Zapier",
+      "action": "continue_if",
+      "params": {
+        "field": "shield_passed",
+        "condition": "BOOLEAN_TRUE",
+        "value": "true"
+      }
+    },
+    {
+      "position": 3,
+      "app": "Formatter by Zapier",
+      "action": "utilities.extract_pattern",
+      "params": {
+        "category": "qualified_b2b_lead",
+        "evidenceCount": 1
+      }
+    },
+    {
+      "position": 4,
+      "app": "Paths by Zapier",
+      "action": "branch_on_threshold",
+      "params": {
+        "branchA": "amountUsd < 100 -> Auto Dispatch HubSpot + Slack",
+        "branchB": "amountUsd >= 100 -> Pause in HITL Approval Queue"
+      }
+    },
+    {
+      "position": 5,
+      "app": "HubSpot / Webhooks by Zapier",
+      "action": "custom_post_request",
+      "params": {
+        "endpoint": "/api/webhooks/sink/zapier",
+        "contactEmail": "elena.vargas@vervecosmetics.com",
+        "recommendedAction": "upsert_hubspot_deal_and_notify_sales"
+      }
+    }
+  ]
+}

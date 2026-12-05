@@ -1,0 +1,35 @@
+{
+  "name": "relayflow-automations",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RelayFlow AI — Autonomous Agency ClientOps, Order-Exception & Lead-to-Retention Multi-Engine Automation Platform (Real AI Agents + n8n + Make.com + Zapier + Scoped MCP)",
+  "author": "Akash Jadon <https://akashworks.online>",
+  "license": "MIT",
+  "scripts": {
+    "dev": "next dev --port 3005",
+    "build": "next build",
+    "start": "next start --port 3005",
+    "lint": "tsc --noEmit",
+    "test": "vitest run",
+    "evals": "npx tsx scripts/run-evals.ts"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.511.0",
+    "next": "^15.3.2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tailwind-merge": "^3.3.0",
+    "zod": "^3.25.32"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.6",
+    "@types/node": "^22.15.18",
+    "@types/react": "^19.1.4",
+    "@types/react-dom": "^19.1.4",
+    "tailwindcss": "^4.1.6",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}
