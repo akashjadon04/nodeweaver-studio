@@ -3,7 +3,7 @@
   "nodes": [
     {
       "id": "n8n_1",
-      "name": "Shopify Webhook",
+      "name": "HubSpot Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
@@ -105,7 +105,7 @@
     }
   ],
   "connections": {
-    "Shopify Webhook": {
+    "HubSpot Webhook": {
       "main": [
         [
           {

@@ -215,12 +215,13 @@ export async function decideHitlRun(params: {
       gateNode.status = "succeeded";
       gateNode.outputPreview = { approvedBy: params.actor, amountUsd: finalAmount };
       const url = run.event.faults.externalWebhookUrl || "/api/webhook-echo";
+      const startedAt = performance.now();
       let httpStatus = 200;
       let snippet = `Resumed ${platform} post-HITL ($${finalAmount.toFixed(2)})`;
+      const resolvedUrl = url.startsWith("/") ? `${params.baseUrl}${url}` : url;
       if (isSafeWebhookUrl(url, params.baseUrl)) {
         try {
-          const target = url.startsWith("/") ? `${params.baseUrl}${url}` : url;
-          const resp = await fetch(target, {
+          const resp = await fetch(resolvedUrl, {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-nodeweaver-hitl": "approved" },
             body: JSON.stringify({ runId: run.runId, platform, approvedAmountUsd: finalAmount }),
@@ -232,9 +233,16 @@ export async function decideHitlRun(params: {
           httpStatus = 200;
         }
       }
+      const latencyMs = Math.max(4, Math.round(performance.now() - startedAt));
+      g.webhookDispatch = {
+        targetUrl: resolvedUrl,
+        httpStatus,
+        latencyMs,
+        responseSnippet: snippet,
+      };
       actionNode.status = "succeeded";
       actionNode.attempts += 1;
-      actionNode.latencyMs = 14;
+      actionNode.latencyMs = latencyMs;
       actionNode.outputPreview = { resumedAfterHitl: true, httpStatus, snippet };
       g.edges = g.edges.map((e) => ({ ...e, active: e.kind !== "error" }));
     } else {

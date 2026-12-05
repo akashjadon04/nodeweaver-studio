@@ -18,13 +18,17 @@ function inferTemplateParams(event: IncomingEventPayload): BlueprintTemplatePara
   const text = `${event.title} ${event.subject} ${event.body} ${event.customPrompt || ""}`.toLowerCase();
 
   let sourceLabel = "Shopify Webhook";
-  if (text.includes("stripe") || text.includes("invoice")) sourceLabel = "Stripe Webhook";
+  if (text.includes("hubspot") && !text.includes("shopify")) sourceLabel = "HubSpot Webhook";
+  else if (text.includes("stripe") || text.includes("invoice")) sourceLabel = "Stripe Webhook";
   else if (text.includes("typeform") || text.includes("lead")) sourceLabel = "Typeform Intake";
   else if (text.includes("zendesk") || text.includes("ticket")) sourceLabel = "Zendesk Ticket";
 
   let targetAppLabel = "HubSpot CRM";
   let secondaryAppLabel = "ShipBob 3PL";
-  if (text.includes("stripe") || text.includes("refund")) {
+  if (text.includes("clearbit") && text.includes("slack")) {
+    targetAppLabel = "Slack #sales-alerts";
+    secondaryAppLabel = "Clearbit Enrich";
+  } else if (text.includes("stripe") || text.includes("refund")) {
     targetAppLabel = "Stripe Refund API";
     secondaryAppLabel = "NetSuite Ledger";
   } else if (text.includes("airtable")) {
