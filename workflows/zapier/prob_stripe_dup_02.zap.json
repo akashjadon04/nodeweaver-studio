@@ -11,7 +11,7 @@
       "id": "zap_1",
       "app": "Webhooks by Zapier",
       "action": "trigger:webhooks.catch_hook",
-      "title": "Catch Hook (Webhooks)",
+      "title": "Stripe Webhook",
       "input_params": {
         "eventSource": "stripe.webhooks/invoice.paid"
       }

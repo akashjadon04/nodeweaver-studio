@@ -2,6 +2,15 @@
 
 :root {
   color-scheme: light;
+  --color-background: #f6f2ea;
+  --color-foreground: #161513;
+  --color-card: #fffdf9;
+  --color-muted-foreground: #5c574f;
+  --color-border: #ddd4c3;
+  --color-primary: #0f766e;
+  --color-primary-foreground: #ffffff;
+  --color-chart-2: #0d9488;
+  --color-chart-3: #b45309;
   --nw-paper: #f6f2ea;
   --nw-surface: #fffdf9;
   --nw-ink: #161513;

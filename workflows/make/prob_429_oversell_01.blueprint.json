@@ -1,5 +1,5 @@
 {
-  "name": "NodeWeaver Blueprint (Flash-Sale 429 Rate Limit & Oversell Recovery)",
+  "name": "NodeWeaver Blueprint (Flash-Sale 429 Rate Limit & Warehouse B Failover)",
   "flow": [
     {
       "id": 1,

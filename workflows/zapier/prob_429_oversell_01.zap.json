@@ -1,5 +1,5 @@
 {
-  "title": "NodeWeaver Zap — Flash-Sale 429 Rate Limit & Oversell Recovery",
+  "title": "NodeWeaver Zap — Flash-Sale 429 Rate Limit & Warehouse B Failover",
   "status": "on",
   "settings": {
     "autoreplay": true,
@@ -11,7 +11,7 @@
       "id": "zap_1",
       "app": "Webhooks by Zapier",
       "action": "trigger:webhooks.catch_hook",
-      "title": "Catch Hook (Webhooks)",
+      "title": "HubSpot Webhook",
       "input_params": {
         "eventSource": "shopify.webhooks/orders_create"
       }

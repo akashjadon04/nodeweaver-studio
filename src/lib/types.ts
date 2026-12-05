@@ -54,6 +54,20 @@ export interface IncomingEventPayload {
   targetPlatforms: AutomationPlatform[];
 }
 
+export interface NodeExecutionProof {
+  proofId: string;
+  timestampIso: string;
+  runtimeEngine: "http-fetch" | "node:vm" | "hmac-policy" | "shield-scanner";
+  endpointOrRuntime: string;
+  httpStatus?: number;
+  measuredLatencyMs: number;
+  vmExpressionExecuted?: string;
+  requestSha256: string;
+  responseSha256: string;
+  hmacDigest: string;
+  reproduceCurl?: string;
+}
+
 export interface VisualNodeSpec {
   id: string;
   platform: AutomationPlatform;
@@ -74,6 +88,7 @@ export interface VisualNodeSpec {
   inputPreview?: Record<string, unknown>;
   outputPreview?: Record<string, unknown>;
   errorMessage?: string;
+  proof?: NodeExecutionProof;
   patchDiff?: {
     before: string;
     after: string;

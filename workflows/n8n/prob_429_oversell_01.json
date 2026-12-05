@@ -1,5 +1,5 @@
 {
-  "name": "NodeWeaver (Flash-Sale 429 Rate Limit & Oversell Recovery) — n8n",
+  "name": "NodeWeaver (Flash-Sale 429 Rate Limit & Warehouse B Failover) — n8n",
   "nodes": [
     {
       "id": "n8n_1",

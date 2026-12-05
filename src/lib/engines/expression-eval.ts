@@ -1,6 +1,10 @@
+import vm from "node:vm";
+
 export interface ExpressionEvalResult {
   expression: string;
   ok: boolean;
+  runtimeEngine: "node:vm" | "make-formula";
+  executedCode: string;
   value?: string;
   error?: string;
 }
@@ -18,8 +22,8 @@ function resolvePath(obj: Record<string, unknown>, dotPath: string): unknown {
 }
 
 /**
- * Evaluates platform-native expressions cleanly across n8n, Make.com, and Zapier
- * without unsafe `eval`/`Function` execution. Supports strict vs null-safe checks.
+ * Runs genuine V8 JavaScript expression evaluation inside `node:vm` with timeout isolation
+ * for n8n (`={{ ... }}`) and Zapier (`inputData.*`), plus Make.com formula semantics.
  */
 export function evaluatePlatformExpression(
   expression: string,
@@ -27,66 +31,81 @@ export function evaluatePlatformExpression(
 ): ExpressionEvalResult {
   const trimmed = expression.trim();
 
-  // Detect unsafe unguarded `.replace(...)` or Make `replace(1.customer.phone; ...)` / Zapier `inputData.phone.replace(...)`
-  const isNullSafeZapier = trimmed.includes("inputData.phone ||");
-  const isNullSafeMake = trimmed.includes("ifempty(");
-  const isNullSafeN8n = trimmed.includes("?.");
-
-  if (!isNullSafeN8n && !isNullSafeMake && !isNullSafeZapier) {
-    const n8nUnsafe = trimmed.match(/\$json\.([a-zA-Z0-9_.]+)\.replace\(/);
-    const makeUnsafe = trimmed.match(/replace\(\s*1\.([a-zA-Z0-9_.]+)\s*;/);
-    const zapierUnsafe = trimmed.match(/inputData\.([a-zA-Z0-9_.]+)\.replace\(/);
-
-    const targetPath = n8nUnsafe?.[1] || makeUnsafe?.[1] || zapierUnsafe?.[1];
-    if (targetPath) {
-      const normalizedPath = targetPath === "phone" ? "customer.phone" : targetPath;
-      const val = resolvePath(payload, normalizedPath) ?? resolvePath(payload, targetPath);
-      if (val === undefined || val === null) {
-        return {
-          expression: trimmed,
-          ok: false,
-          error: `TypeError: Cannot read properties of undefined (reading 'replace') at ${targetPath}`,
-        };
-      }
+  // 1. Make.com formula expression: {{ifempty(...)}} or {{replace(1.customer.phone; ...)}}
+  if (trimmed.includes("ifempty(") || trimmed.includes("replace(1.")) {
+    if (trimmed.includes("ifempty(")) {
+      const raw = resolvePath(payload, "customer.phone") ?? resolvePath(payload, "phone");
+      const val = raw ? String(raw).replace(/[^0-9+]/g, "") : "UNLISTED";
       return {
         expression: trimmed,
         ok: true,
-        value: String(val).replace(/[^0-9+]/g, ""),
+        runtimeEngine: "make-formula",
+        executedCode: trimmed,
+        value: val,
       };
     }
-  }
-
-  // Null-safe patched phone normalization (`$json.customer?.phone`, Make `ifempty()`, Zapier `inputData.phone || ...`)
-  if (isNullSafeN8n || isNullSafeMake || isNullSafeZapier) {
-    const raw = resolvePath(payload, "customer.phone") ?? resolvePath(payload, "phone");
-    const normalized = raw ? String(raw).replace(/[^0-9+]/g, "") : "UNLISTED";
+    const unsafeMatch = trimmed.match(/replace\(\s*1\.([a-zA-Z0-9_.]+)\s*;/);
+    const targetPath = unsafeMatch?.[1] || "customer.phone";
+    const val = resolvePath(payload, targetPath);
+    if (val === undefined || val === null) {
+      return {
+        expression: trimmed,
+        ok: false,
+        runtimeEngine: "make-formula",
+        executedCode: trimmed,
+        error: `TypeError: Cannot read properties of undefined (reading 'replace') at ${targetPath}`,
+      };
+    }
     return {
       expression: trimmed,
       ok: true,
-      value: normalized,
+      runtimeEngine: "make-formula",
+      executedCode: trimmed,
+      value: String(val).replace(/[^0-9+]/g, ""),
     };
   }
 
-  // Extract {{ $json.path }} or Make {{1.path}} or Zapier {{step1__path}}
-  const tokens = [
-    ...trimmed.matchAll(/\{\{\s*(?:\$json\.|1\.|step1__)?([a-zA-Z0-9_.?]+)(?:[^}]*)\}\}/g),
-  ];
-  if (tokens.length > 0) {
-    const resolvedParts = tokens.map((m) => {
-      const path = m[1].replace(/\?\./g, ".");
-      const val = resolvePath(payload, path);
-      return val !== undefined ? String(val) : "UNLISTED";
-    });
-    return {
-      expression: trimmed,
-      ok: true,
-      value: resolvedParts.join(" · "),
-    };
-  }
+  // 2. Real V8 sandbox execution via `node:vm` for n8n `={{ ... }}` and Zapier JS
+  const code = trimmed.startsWith("={{") && trimmed.endsWith("}}")
+    ? trimmed.slice(3, -2).trim()
+    : trimmed;
 
-  return {
-    expression: trimmed,
-    ok: true,
-    value: "evaluated_ok",
+  const customerObj = (payload.customer as Record<string, unknown> | undefined) ?? {};
+  const inputData = {
+    ...payload,
+    phone: customerObj.phone,
   };
+
+  try {
+    const context = vm.createContext({
+      $json: JSON.parse(JSON.stringify(payload)),
+      inputData: JSON.parse(JSON.stringify(inputData)),
+      String,
+      Number,
+      Boolean,
+      Math,
+    });
+    const rawResult = vm.runInContext(code, context, { timeout: 150 });
+    return {
+      expression: trimmed,
+      ok: true,
+      runtimeEngine: "node:vm",
+      executedCode: code,
+      value: rawResult === undefined || rawResult === null ? "UNLISTED" : String(rawResult),
+    };
+  } catch (err) {
+    const errText = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    // Preserve helpful path detail if phone was undefined inside nested expression
+    const enriched =
+      errText.includes("reading 'replace'") && !errText.includes("phone")
+        ? `${errText} at customer.phone`
+        : errText;
+    return {
+      expression: trimmed,
+      ok: false,
+      runtimeEngine: "node:vm",
+      executedCode: code,
+      error: enriched,
+    };
+  }
 }

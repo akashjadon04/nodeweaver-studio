@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { runAutonomousAgentsAndEngines } from "../src/lib/agents/orchestrator";
 import { synthesizeNodeRepair } from "../src/lib/agents/repair";
 import { runShieldAgent } from "../src/lib/agents/shield";
+import { engineGraphToWorkflowBlueprint } from "../src/lib/engines/blueprint-adapter";
 import { evaluatePlatformExpression } from "../src/lib/engines/expression-eval";
 import { compileTriEngineBlueprints } from "../src/lib/engines/tri-engine-compiler";
 import { runEvalBenchmarkSuite } from "../src/lib/evals/suite";
-import { signAuditRecord, verifyAuditRecord } from "../src/lib/hmac";
+import { signAuditRecord, verifyAuditRecord, verifyNodeExecutionProof } from "../src/lib/hmac";
 import { handleMcpJsonRpc } from "../src/lib/mcp/server";
 import { PROBLEM_SCENARIOS } from "../src/lib/scenarios";
 
@@ -72,6 +73,32 @@ describe("NodeWeaver Studio — Tri-Engine Agents, Repair & Governance", () => {
     const sig = signAuditRecord({ id: "audit_1", action: "hitl_approved" }, "GENESIS");
     expect(verifyAuditRecord({ id: "audit_1", action: "hitl_approved" }, "GENESIS", sig)).toBe(true);
     expect(verifyAuditRecord({ id: "audit_1", action: "tampered" }, "GENESIS", sig)).toBe(false);
+  });
+
+  it("executes healthy default scenario across all 3 engines with verified SHA-256 proofs and ReactFlow blueprint", async () => {
+    const cleanRun = await runAutonomousAgentsAndEngines({
+      runId: "test_clean",
+      event: PROBLEM_SCENARIOS[0],
+      baseUrl: "http://127.0.0.1:3005",
+    });
+    expect(cleanRun.hitl.status).toBe("not_needed");
+    expect(cleanRun.failedNodesForDlq).toHaveLength(0);
+    for (const p of ["n8n", "make", "zapier"] as const) {
+      const g = cleanRun.graphs[p];
+      expect(g.nodes.slice(0, 5).every((n) => n.status === "succeeded")).toBe(true);
+      expect(g.nodes[0].proof).toBeDefined();
+      expect(g.nodes[4].proof).toBeDefined();
+      const verified = verifyNodeExecutionProof(
+        g.nodes[4].proof!,
+        g.nodes[4].inputPreview,
+        g.nodes[4].outputPreview
+      );
+      expect(verified.valid).toBe(true);
+
+      const bp = engineGraphToWorkflowBlueprint(g);
+      expect(bp.nodes).toHaveLength(6);
+      expect(bp.edges.length).toBeGreaterThanOrEqual(4);
+    }
   });
 
   it("passes 100% of 8 benchmark eval cases", async () => {

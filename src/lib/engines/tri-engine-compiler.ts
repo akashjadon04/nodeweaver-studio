@@ -193,7 +193,7 @@ export function compileTriEngineBlueprints(
     {
       id: "make_1",
       platform: "make",
-      label: `Custom Webhook`,
+      label: params.sourceLabel,
       appName: "gateway:CustomWebHook",
       nativeType: "gateway:CustomWebHook",
       role: "trigger",
@@ -325,7 +325,7 @@ export function compileTriEngineBlueprints(
     {
       id: "zap_1",
       platform: "zapier",
-      label: "Catch Hook (Webhooks)",
+      label: params.sourceLabel,
       appName: "Webhooks by Zapier",
       nativeType: "trigger:webhooks.catch_hook",
       role: "trigger",

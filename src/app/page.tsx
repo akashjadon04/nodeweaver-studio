@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { EngineCanvas } from "@/components/EngineCanvas";
 import { NodeInspectorPanel } from "@/components/NodeInspectorPanel";
+import { ProjectWorkflowTree } from "@/components/ui/projec-t-workflow-tree";
 import type {
   AuditLedgerEntry,
   AutomationPlatform,
@@ -30,7 +31,7 @@ import type {
   VisualNodeSpec,
 } from "@/lib/types";
 
-const STORAGE_KEY = "nodeweaver_workspace_v2";
+const STORAGE_KEY = "nodeweaver_workspace_v3";
 
 export default function NodeWeaverStudioPage() {
   const [scenarios, setScenarios] = useState<IncomingEventPayload[]>([]);
@@ -39,22 +40,22 @@ export default function NodeWeaverStudioPage() {
   const [auditLog, setAuditLog] = useState<AuditLedgerEntry[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [selectedNode, setSelectedNode] = useState<VisualNodeSpec | null>(null);
-  const [engineFilter, setEngineFilter] = useState<"all" | AutomationPlatform>("all");
+  const [engineFilter, setEngineFilter] = useState<"all" | AutomationPlatform | "hitl_tree">("all");
   const [inputMode, setInputMode] = useState<"scenarios" | "custom">("scenarios");
   const [selectedScenarioIdx, setSelectedScenarioIdx] = useState<number>(0);
 
-  // Fault & Live Architect controls
+  // Fault & Live Architect controls (clean healthy defaults)
   const [faults, setFaults] = useState<FaultInjectionConfig>({
-    simulateRateLimit429: true,
+    simulateRateLimit429: false,
     injectBrokenSchema: false,
     forceHitlPause: false,
     autoSelfHeal: true,
     externalWebhookUrl: "",
   });
   const [customPrompt, setCustomPrompt] = useState<string>(
-    "When a Shopify wholesale order exceeds $250 with a missing phone field, sync HubSpot CRM, run n8n/Make/Zapier retries on 429, and pause for human approval."
+    "Route incoming HubSpot enterprise demo requests ($85 SLA check), enrich company domain via Clearbit, sync Slack #sales-alerts, and run n8n/Make/Zapier node verification."
   );
-  const [customAmountUsd, setCustomAmountUsd] = useState<number>(280);
+  const [customAmountUsd, setCustomAmountUsd] = useState<number>(85);
   const [byokKey, setByokKey] = useState<string>("");
   const [showKeyBox, setShowKeyBox] = useState<boolean>(false);
 
@@ -348,7 +349,11 @@ export default function NodeWeaverStudioPage() {
   };
 
   const platformsToShow: AutomationPlatform[] =
-    engineFilter === "all" ? ["n8n", "make", "zapier"] : [engineFilter];
+    engineFilter === "hitl_tree"
+      ? []
+      : engineFilter === "all"
+        ? ["n8n", "make", "zapier"]
+        : [engineFilter];
 
   const repairedTotal = runs.reduce((acc, r) => acc + r.repairedNodesCount, 0);
   const pausedTotal = runs.filter((r) => r.hitl.status === "pending").length;
@@ -400,6 +405,7 @@ export default function NodeWeaverStudioPage() {
                 { id: "n8n", label: "n8n" },
                 { id: "make", label: "Make.com" },
                 { id: "zapier", label: "Zapier" },
+                { id: "hitl_tree", label: "HITL & Planned Tree" },
               ].map((t) => (
                 <button
                   key={t.id}
@@ -758,9 +764,51 @@ export default function NodeWeaverStudioPage() {
             </div>
           )}
 
-          {/* Visible Real Interactive Node Graphs: n8n + Make.com + Zapier */}
+          {/* Visible Real Interactive Node Graphs: n8n + Make.com + Zapier + HITL & Planned Tree */}
           {activeRun ? (
             <div className="space-y-4">
+              {(engineFilter === "hitl_tree" || activeRun.hitl.status === "pending") && (
+                <div className="rounded-2xl border border-[#DDD4C3] bg-[#FFFDF9] shadow-[0_2px_12px_rgba(22,21,19,0.05)] overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E0D1] bg-[#FAF7F0] px-4 py-2.5">
+                    <div>
+                      <h3 className="text-sm font-semibold text-[#161513]">
+                        HITL Intervention &amp; Planned Execution Tree
+                      </h3>
+                      <p className="text-xs text-[#5C574F]">
+                        Interactive role assignment, remediation checklist &amp; proof verification notes
+                      </p>
+                    </div>
+                    <span className="rounded-full border border-[#D6CEBC] bg-white px-2.5 py-0.5 font-code text-[11px] font-semibold text-[#0F766E]">
+                      {activeRun.hitl.status === "pending"
+                        ? "HITL PAUSED · SIGN-OFF REQUIRED"
+                        : "VERIFIED · AUTONOMOUS TREE"}
+                    </span>
+                  </div>
+                  <div className="bg-white">
+                    <ProjectWorkflowTree
+                      theme="light"
+                      clientName={activeRun.event.company || activeRun.event.customerName}
+                      onboardedDate={`$${activeRun.event.amountUsd.toFixed(0)} · ${activeRun.runId.slice(-4)}`}
+                      taskTitle={activeRun.event.title.slice(0, 34)}
+                      notesTitle="Proof Digest"
+                      notesUpdated={activeRun.status.replace(/_/g, " ")}
+                      notesPreview={`HMAC: ${activeRun.shield.payloadHash.slice(0, 20)}... · ${activeRun.triage.summary}`}
+                      subtasksHeading="Planned Recovery Steps"
+                      subtaskTitle={
+                        activeRun.hitl.status === "pending"
+                          ? `Approve $${activeRun.hitl.amountUsd.toFixed(0)} HITL Gate`
+                          : "Verify HTTP 200 & SHA-256 Proofs"
+                      }
+                      rolesPillLabel="Assigned Agents"
+                      pmRoleTitle="Akash Jadon (HITL)"
+                      pmRoleSubtitle="Human Intervention Approver"
+                      uxRoleTitle="Self-Heal & Ops Agent"
+                      uxRoleSubtitle="node:vm Repair & Webhook Dispatch"
+                    />
+                  </div>
+                </div>
+              )}
+
               {platformsToShow.map((platform) => (
                 <EngineCanvas
                   key={`${activeRun.runId}-${platform}`}

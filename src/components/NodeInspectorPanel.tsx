@@ -53,6 +53,41 @@ export function NodeInspectorPanel({
   const [tab, setTab] = useState<"node" | "hitl" | "dlq" | "mcp_evals">("node");
   const [editedAmount, setEditedAmount] = useState<string>("");
   const [operatorNote, setOperatorNote] = useState<string>("Verified carrier damage photo & invoice delta.");
+  const [verifyResult, setVerifyResult] = useState<Record<string, { valid: boolean; recomputedHmac: string; verifiedAt: string }>>({});
+  const [verifyingNodeId, setVerifyingNodeId] = useState<string | null>(null);
+
+  const handleVerifyProof = async (node: VisualNodeSpec) => {
+    if (!node.proof) return;
+    setVerifyingNodeId(node.id);
+    try {
+      const resp = await fetch("/api/proofs/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          proof: node.proof,
+          requestPayload: node.inputPreview,
+          responsePayload: node.outputPreview,
+        }),
+      });
+      const json = (await resp.json()) as {
+        valid?: boolean;
+        recomputedHmac?: string;
+        verifiedAt?: string;
+      };
+      if (json.recomputedHmac) {
+        setVerifyResult((prev) => ({
+          ...prev,
+          [`${node.platform}:${node.id}`]: {
+            valid: Boolean(json.valid),
+            recomputedHmac: json.recomputedHmac || "",
+            verifiedAt: json.verifiedAt || new Date().toISOString(),
+          },
+        }));
+      }
+    } finally {
+      setVerifyingNodeId(null);
+    }
+  };
 
   const showHitlAlert = activeRun && activeRun.hitl.status === "pending";
   const effectiveTab = showHitlAlert && tab === "node" && !selectedNode ? "hitl" : tab;
@@ -134,6 +169,56 @@ export function NodeInspectorPanel({
                 {selectedNode.errorMessage && (
                   <div className="rounded-lg border border-[#FDBA74] bg-[#FFF7ED] p-2.5 text-xs text-[#9A3412]">
                     <strong>Error Trigger Caught:</strong> {selectedNode.errorMessage}
+                  </div>
+                )}
+
+                {selectedNode.proof && (
+                  <div className="rounded-lg border border-[#A7F3D0] bg-[#ECFDF5]/70 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-code text-[10px] font-bold uppercase text-[#065F46] flex items-center gap-1">
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        Cryptographic Node Proof
+                      </span>
+                      <span className="rounded bg-white px-1.5 py-0.5 font-code text-[10px] font-semibold text-[#0F766E] border border-[#A7F3D0]">
+                        {selectedNode.proof.runtimeEngine} · {selectedNode.proof.measuredLatencyMs}ms
+                      </span>
+                    </div>
+                    <div className="font-code text-[10px] text-[#115E59] space-y-0.5 break-all">
+                      <div>Endpoint: {selectedNode.proof.endpointOrRuntime}</div>
+                      {selectedNode.proof.httpStatus !== undefined && (
+                        <div>HTTP Status: {selectedNode.proof.httpStatus}</div>
+                      )}
+                      <div>Req SHA-256: {selectedNode.proof.requestSha256.slice(0, 24)}…</div>
+                      <div>Res SHA-256: {selectedNode.proof.responseSha256.slice(0, 24)}…</div>
+                      <div>HMAC Digest: {selectedNode.proof.hmacDigest.slice(0, 24)}…</div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={verifyingNodeId === selectedNode.id}
+                      onClick={() => handleVerifyProof(selectedNode)}
+                      className="w-full rounded-md bg-[#0F766E] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#0D5F58] cursor-pointer"
+                    >
+                      {verifyingNodeId === selectedNode.id
+                        ? "Recomputing SHA-256 & HMAC..."
+                        : "Verify Proof Cryptographically"}
+                    </button>
+                    {verifyResult[`${selectedNode.platform}:${selectedNode.id}`] && (
+                      <div className="rounded bg-white/95 border border-[#6EE7B7] px-2 py-1.5 font-code text-[10px] text-[#065F46]">
+                        {verifyResult[`${selectedNode.platform}:${selectedNode.id}`].valid
+                          ? `VERIFIED OK (${verifyResult[`${selectedNode.platform}:${selectedNode.id}`].recomputedHmac.slice(0, 20)}…)`
+                          : "VERIFICATION MISMATCH"}
+                      </div>
+                    )}
+                    {selectedNode.proof.reproduceCurl && (
+                      <div className="space-y-1">
+                        <div className="font-code text-[9.5px] uppercase text-[#5C574F]">
+                          Reproduce via Terminal curl
+                        </div>
+                        <pre className="overflow-x-auto rounded bg-[#161513] p-2 font-code text-[9.5px] text-[#E7E2D8]">
+                          {selectedNode.proof.reproduceCurl}
+                        </pre>
+                      </div>
+                    )}
                   </div>
                 )}
 
