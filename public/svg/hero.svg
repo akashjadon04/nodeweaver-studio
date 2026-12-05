@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 420" width="100%" height="100%" role="img" aria-label="NodeWeaver Studio — Multi-Engine AI Automation Architecture">
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#E5DEC9" stroke-width="0.8"/>
+    </pattern>
+    <linearGradient id="paperGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8F4EC"/>
+      <stop offset="100%" stop-color="#EFE8DA"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-6%" width="108%" height="118%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#161513" flood-opacity="0.06"/>
+    </filter>
+    <path id="path-n8n" d="M 238 158 C 310 158, 325 104, 396 104"/>
+    <path id="path-make" d="M 238 206 L 396 206"/>
+    <path id="path-zapier" d="M 238 254 C 310 254, 325 308, 396 308"/>
+    <path id="path-out-top" d="M 756 104 C 815 104, 830 152, 874 152"/>
+    <path id="path-out-mid" d="M 756 206 C 815 206, 830 170, 874 170"/>
+    <path id="path-out-err" d="M 756 308 C 815 308, 830 286, 874 286"/>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect width="1120" height="420" rx="18" fill="url(#paperGrad)" stroke="#D9CFBC" stroke-width="1.5"/>
+  <rect width="1120" height="420" rx="18" fill="url(#grid)" opacity="0.7"/>
+
+  <!-- Header Strip -->
+  <g transform="translate(28, 24)">
+    <rect width="14" height="14" rx="3" fill="#0F766E"/>
+    <circle cx="7" cy="7" r="3" fill="#F8F4EC"/>
+    <text x="24" y="12" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#161513" letter-spacing="0.04em">NODEWEAVER STUDIO</text>
+    <text x="200" y="12" font-family="'SFMono-Regular', Consolas, monospace" font-size="11" fill="#6E675C">ARCHITECT AGENT  ·  n8n + MAKE.COM + ZAPIER  ·  HITL + SELF-HEAL</text>
+    <rect x="935" y="-4" width="128" height="22" rx="11" fill="#0F766E" fill-opacity="0.12" stroke="#0F766E" stroke-opacity="0.35"/>
+    <circle cx="950" cy="7" r="4" fill="#0F766E">
+      <animate attributeName="opacity" values="1;0.3;1" dur="1.8s" repeatCount="indefinite"/>
+    </circle>
+    <text x="962" y="11" font-family="'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="600" fill="#0F766E">LIVE PIPELINE</text>
+  </g>
+  <line x1="28" y1="54" x2="1092" y2="54" stroke="#DDD5C5" stroke-width="1"/>
+
+  <!-- Left: Ingress + AI Architect -->
+  <g filter="url(#cardShadow)" transform="translate(32, 118)">
+    <rect width="206" height="176" rx="12" fill="#FFFDF9" stroke="#CFC5B2" stroke-width="1.3"/>
+    <rect x="14" y="14" width="78" height="20" rx="6" fill="#161513"/>
+    <text x="23" y="27.5" font-family="'SFMono-Regular', Consolas, monospace" font-size="10" font-weight="600" fill="#F8F4EC">INGRESS</text>
+    <text x="14" y="56" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="15" font-weight="700" fill="#161513">Event &amp; AI Triage</text>
+    <text x="14" y="76" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#5C574F">Shopify · Stripe · Typeform</text>
+    <rect x="14" y="94" width="178" height="30" rx="7" fill="#F4EFE4" stroke="#DDD5C5"/>
+    <text x="24" y="113" font-family="'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#161513">Prompt Shield + Schema</text>
+    <rect x="14" y="132" width="178" height="30" rx="7" fill="#ECFDF5" stroke="#A7F3D0"/>
+    <text x="24" y="151" font-family="'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="600" fill="#0F766E">Ops Architect Ready</text>
+  </g>
+
+  <!-- Animated Paths Left -> Engines -->
+  <use href="#path-n8n" fill="none" stroke="#EA4B71" stroke-width="2" stroke-dasharray="5 5" opacity="0.7">
+    <animate attributeName="stroke-dashoffset" values="20;0" dur="1.4s" repeatCount="indefinite"/>
+  </use>
+  <use href="#path-make" fill="none" stroke="#6D28D9" stroke-width="2" stroke-dasharray="5 5" opacity="0.7">
+    <animate attributeName="stroke-dashoffset" values="20;0" dur="1.4s" repeatCount="indefinite"/>
+  </use>
+  <use href="#path-zapier" fill="none" stroke="#C2410C" stroke-width="2" stroke-dasharray="5 5" opacity="0.7">
+    <animate attributeName="stroke-dashoffset" values="20;0" dur="1.4s" repeatCount="indefinite"/>
+  </use>
+
+  <!-- Traveling Signal Dots Left -> Center -->
+  <circle r="4.5" fill="#EA4B71">
+    <animateMotion dur="2.1s" repeatCount="indefinite"><mpath href="#path-n8n"/></animateMotion>
+  </circle>
+  <circle r="4.5" fill="#6D28D9">
+    <animateMotion dur="2.1s" begin="0.5s" repeatCount="indefinite"><mpath href="#path-make"/></animateMotion>
+  </circle>
+  <circle r="4.5" fill="#C2410C">
+    <animateMotion dur="2.1s" begin="1s" repeatCount="indefinite"><mpath href="#path-zapier"/></animateMotion>
+  </circle>
+
+  <!-- Center Row 1: n8n Native Workflow -->
+  <g filter="url(#cardShadow)" transform="translate(396, 68)">
+    <rect width="360" height="72" rx="11" fill="#FFFDF9" stroke="#EA4B71" stroke-opacity="0.5" stroke-width="1.4"/>
+    <rect x="12" y="12" width="52" height="20" rx="5" fill="#EA4B71"/>
+    <text x="24" y="25.5" font-family="'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="700" fill="#FFFFFF">n8n</text>
+    <text x="76" y="25" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#161513">webhook -&gt; langchain.agent -&gt; http</text>
+    <text x="12" y="52" font-family="'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#5C574F">retryOnFail: 3  ·  ={{ $json.order_id }}  ·  ErrorTrigger</text>
+  </g>
+
+  <!-- Center Row 2: Make.com Blueprint -->
+  <g filter="url(#cardShadow)" transform="translate(396, 170)">
+    <rect width="360" height="72" rx="11" fill="#FFFDF9" stroke="#6D28D9" stroke-opacity="0.45" stroke-width="1.4"/>
+    <rect x="12" y="12" width="66" height="20" rx="5" fill="#6D28D9"/>
+    <text x="21" y="25.5" font-family="'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="700" fill="#FFFFFF">Make</text>
+    <text x="90" y="25" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#161513">CustomHook -&gt; Router -&gt; HubSpot</text>
+    <text x="12" y="52" font-family="'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#5C574F">routes[A/B] filter  ·  mapper{{1.sku}}  ·  Break Directive</text>
+  </g>
+
+  <!-- Center Row 3: Zapier Zaps -->
+  <g filter="url(#cardShadow)" transform="translate(396, 272)">
+    <rect width="360" height="72" rx="11" fill="#FFFDF9" stroke="#C2410C" stroke-opacity="0.45" stroke-width="1.4"/>
+    <rect x="12" y="12" width="66" height="20" rx="5" fill="#C2410C"/>
+    <text x="20" y="25.5" font-family="'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="700" fill="#FFFFFF">Zapier</text>
+    <text x="90" y="25" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#161513">CatchHook -&gt; Paths -&gt; Formatter -&gt; ERP</text>
+    <text x="12" y="52" font-family="'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#5C574F">Code by Zapier  ·  Autoreplay ON  ·  Idempotency Check</text>
+  </g>
+
+  <!-- Animated Paths Center -> Right -->
+  <use href="#path-out-top" fill="none" stroke="#0F766E" stroke-width="2" stroke-dasharray="5 5" opacity="0.75">
+    <animate attributeName="stroke-dashoffset" values="20;0" dur="1.4s" repeatCount="indefinite"/>
+  </use>
+  <use href="#path-out-mid" fill="none" stroke="#0F766E" stroke-width="2" stroke-dasharray="5 5" opacity="0.75">
+    <animate attributeName="stroke-dashoffset" values="20;0" dur="1.4s" repeatCount="indefinite"/>
+  </use>
+  <use href="#path-out-err" fill="none" stroke="#B45309" stroke-width="2" stroke-dasharray="5 5" opacity="0.8">
+    <animate attributeName="stroke-dashoffset" values="20;0" dur="1.6s" repeatCount="indefinite"/>
+  </use>
+
+  <circle r="4.5" fill="#0F766E">
+    <animateMotion dur="1.9s" begin="0.3s" repeatCount="indefinite"><mpath href="#path-out-top"/></animateMotion>
+  </circle>
+  <circle r="4.5" fill="#B45309">
+    <animateMotion dur="2.1s" begin="0.8s" repeatCount="indefinite"><mpath href="#path-out-err"/></animateMotion>
+  </circle>
+
+  <!-- Right Top: Live Resolution + MCP -->
+  <g filter="url(#cardShadow)" transform="translate(874, 92)">
+    <rect width="214" height="114" rx="12" fill="#FFFDF9" stroke="#0F766E" stroke-width="1.4"/>
+    <text x="14" y="28" font-family="'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="700" fill="#0F766E">EXECUTION &amp; MCP</text>
+    <text x="14" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#161513">Self-Heal &amp; Replay</text>
+    <text x="14" y="72" font-family="'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#5C574F">Patches broken JSON nodes</text>
+    <text x="14" y="92" font-family="'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#0F766E">HMAC Verified · 0 Crashes</text>
+  </g>
+
+  <!-- Right Bottom: HITL Gate -->
+  <g filter="url(#cardShadow)" transform="translate(874, 224)">
+    <rect width="214" height="114" rx="12" fill="#FFFBEB" stroke="#D97706" stroke-width="1.4"/>
+    <circle cx="24" cy="24" r="5" fill="#D97706">
+      <animate attributeName="r" values="4;6;4" dur="1.6s" repeatCount="indefinite"/>
+    </circle>
+    <text x="36" y="28" font-family="'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="700" fill="#B45309">HUMAN INTERVENTION</text>
+    <text x="14" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#161513">Approval Policy Gate</text>
+    <text x="14" y="72" font-family="'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#78350F">Refund &gt; $100 · Bulk Cancel</text>
+    <text x="14" y="92" font-family="'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="600" fill="#B45309">[Approve]  [Edit]  [DLQ]</text>
+  </g>
+
+  <!-- Footer -->
+  <text x="32" y="392" font-family="'SFMono-Regular', Consolas, monospace" font-size="11" fill="#6E675C">BUILT BY AKASH JADON  ·  REAL EXPORTABLE BLUEPRINTS  ·  LIVE WEBHOOK SANDBOX  ·  MIT LICENSE</text>
+</svg>

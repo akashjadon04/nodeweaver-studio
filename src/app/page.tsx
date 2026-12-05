@@ -1,154 +1,264 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-  Activity,
-  AlertTriangle,
+  AlertOctagon,
+  Bot,
   CheckCircle2,
   Cpu,
-  Download,
-  FileCheck2,
-  Lock,
+  Key,
+  Layers,
+  PauseCircle,
   Play,
   RefreshCw,
-  RotateCcw,
   ShieldAlert,
-  ShieldCheck,
+  Sparkles,
   Terminal,
-  Workflow,
+  Wand2,
   XCircle,
 } from "lucide-react";
+import { EngineCanvas } from "@/components/EngineCanvas";
+import { NodeInspectorPanel } from "@/components/NodeInspectorPanel";
 import type {
-  AuditLogEntry,
+  AuditLedgerEntry,
   AutomationPlatform,
-  DlqEntry,
-  EvalCaseResult,
+  DeadLetterEntry,
+  EvalSuiteReport,
+  FaultInjectionConfig,
   IncomingEventPayload,
   PipelineRunRecord,
+  VisualNodeSpec,
 } from "@/lib/types";
 
-type ActiveTab = "orchestrator" | "hitl" | "dlq" | "mcp" | "evals" | "runbook";
+const STORAGE_KEY = "nodeweaver_workspace_v2";
 
-interface DashboardState {
-  scenarios: IncomingEventPayload[];
-  runs: PipelineRunRecord[];
-  dlq: DlqEntry[];
-  auditLog: AuditLogEntry[];
-  spendUsedUsd: number;
-  dailySpendCapUsd: number;
-  paused: boolean;
-}
-
-interface EvalReport {
-  total: number;
-  passed: number;
-  failed: number;
-  passRate: number;
-  results: EvalCaseResult[];
-  ranAt: string;
-}
-
-const STATUS_STYLE: Record<string, string> = {
-  completed: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
-  succeeded: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
-  pending_approval: "border-amber-500/40 bg-amber-500/15 text-amber-300",
-  skipped_hitl: "border-amber-500/40 bg-amber-500/15 text-amber-300",
-  blocked_by_shield: "border-rose-500/40 bg-rose-500/15 text-rose-300",
-  blocked: "border-rose-500/40 bg-rose-500/15 text-rose-300",
-  dlq_captured: "border-orange-500/40 bg-orange-500/15 text-orange-300",
-  dlq_failed: "border-orange-500/40 bg-orange-500/15 text-orange-300",
-  rejected: "border-slate-500/40 bg-slate-500/15 text-slate-300",
-};
-
-export default function RelayFlowConsole() {
-  const [data, setData] = useState<DashboardState | null>(null);
-  const [activeTab, setActiveTab] = useState<ActiveTab>("orchestrator");
-  const [selectedRunId, setSelectedRunId] = useState<string>("");
-  const [selectedPlatformJson, setSelectedPlatformJson] = useState<AutomationPlatform>("n8n");
+export default function NodeWeaverStudioPage() {
+  const [scenarios, setScenarios] = useState<IncomingEventPayload[]>([]);
+  const [runs, setRuns] = useState<PipelineRunRecord[]>([]);
+  const [dlq, setDlq] = useState<DeadLetterEntry[]>([]);
+  const [auditLog, setAuditLog] = useState<AuditLedgerEntry[]>([]);
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [selectedNode, setSelectedNode] = useState<VisualNodeSpec | null>(null);
+  const [engineFilter, setEngineFilter] = useState<"all" | AutomationPlatform>("all");
+  const [inputMode, setInputMode] = useState<"scenarios" | "custom">("scenarios");
   const [selectedScenarioIdx, setSelectedScenarioIdx] = useState<number>(0);
-  const [customSubject, setCustomSubject] = useState<string>("");
-  const [customBody, setCustomBody] = useState<string>("");
-  const [customAmount, setCustomAmount] = useState<string>("68.5");
-  const [running, setRunning] = useState(false);
-  const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [errorBanner, setErrorBanner] = useState<string | null>(null);
-  const [evalReport, setEvalReport] = useState<EvalReport | null>(null);
-  const [mcpOutput, setMcpOutput] = useState<string>("");
-  const [mcpScopeMode, setMcpScopeMode] = useState<"full" | "readonly">("full");
 
-  const loadState = useCallback(async () => {
-    const res = await fetch("/api/pipeline", { cache: "no-store" });
-    const json = (await res.json()) as DashboardState;
-    setData(json);
-    if (json.runs.length > 0 && !selectedRunId) {
-      setSelectedRunId(json.runs[0].runId);
+  // Fault & Live Architect controls
+  const [faults, setFaults] = useState<FaultInjectionConfig>({
+    simulateRateLimit429: true,
+    injectBrokenSchema: false,
+    forceHitlPause: false,
+    autoSelfHeal: true,
+    externalWebhookUrl: "",
+  });
+  const [customPrompt, setCustomPrompt] = useState<string>(
+    "When a Shopify wholesale order exceeds $250 with a missing phone field, sync HubSpot CRM, run n8n/Make/Zapier retries on 429, and pause for human approval."
+  );
+  const [customAmountUsd, setCustomAmountUsd] = useState<number>(280);
+  const [byokKey, setByokKey] = useState<string>("");
+  const [showKeyBox, setShowKeyBox] = useState<boolean>(false);
+
+  const [evalReport, setEvalReport] = useState<EvalSuiteReport | null>(null);
+  const [mcpOutput, setMcpOutput] = useState<string>("");
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg((prev) => (prev === msg ? null : prev)), 4000);
+  }, []);
+
+  const persistWorkspace = useCallback(
+    (nextRuns: PipelineRunRecord[], nextDlq: DeadLetterEntry[], nextAudit: AuditLedgerEntry[]) => {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({
+            runs: nextRuns.slice(0, 12),
+            dlq: nextDlq.slice(0, 12),
+            auditLog: nextAudit.slice(0, 20),
+          })
+        );
+      } catch {
+        // ignore storage quota
+      }
+    },
+    []
+  );
+
+  const loadWorkspace = useCallback(async () => {
+    try {
+      const resp = await fetch("/api/pipeline", { cache: "no-store" });
+      const data = (await resp.json()) as {
+        scenarios: IncomingEventPayload[];
+        runs: PipelineRunRecord[];
+        dlq: DeadLetterEntry[];
+        auditLog: AuditLedgerEntry[];
+      };
+
+      setScenarios(data.scenarios || []);
+      let mergedRuns = data.runs || [];
+      let mergedDlq = data.dlq || [];
+      let mergedAudit = data.auditLog || [];
+
+      try {
+        const cachedRaw = localStorage.getItem(STORAGE_KEY);
+        if (cachedRaw) {
+          const cached = JSON.parse(cachedRaw) as {
+            runs?: PipelineRunRecord[];
+            dlq?: DeadLetterEntry[];
+            auditLog?: AuditLedgerEntry[];
+          };
+          if (cached.runs?.length) {
+            const seen = new Set(mergedRuns.map((r) => r.runId));
+            mergedRuns = [...mergedRuns, ...cached.runs.filter((r) => !seen.has(r.runId))].slice(0, 12);
+          }
+          if (cached.dlq?.length) {
+            const seen = new Set(mergedDlq.map((d) => d.id));
+            mergedDlq = [...mergedDlq, ...cached.dlq.filter((d) => !seen.has(d.id))].slice(0, 12);
+          }
+          if (cached.auditLog?.length) {
+            const seen = new Set(mergedAudit.map((a) => a.id));
+            mergedAudit = [...mergedAudit, ...cached.auditLog.filter((a) => !seen.has(a.id))].slice(0, 20);
+          }
+        }
+      } catch {
+        // ignore bad localStorage
+      }
+
+      setRuns(mergedRuns);
+      setDlq(mergedDlq);
+      setAuditLog(mergedAudit);
+      if (mergedRuns[0]) {
+        setSelectedRunId((cur) => cur || mergedRuns[0].runId);
+        setSelectedNode((cur) => cur || mergedRuns[0].graphs.n8n.nodes[0]);
+      }
+    } catch {
+      showToast("Failed to reach pipeline control API");
     }
-    if (json.scenarios.length > 0 && !customSubject) {
-      const s = json.scenarios[0];
-      setCustomSubject(s.subject);
-      setCustomBody(s.body);
-      setCustomAmount(String(s.amountUsd));
-    }
-  }, [selectedRunId, customSubject]);
+  }, [showToast]);
 
   useEffect(() => {
-    void loadState();
-  }, [loadState]);
+    void loadWorkspace();
+  }, [loadWorkspace]);
+
+  const activeRun = runs.find((r) => r.runId === selectedRunId) || runs[0] || null;
 
   const handleSelectScenario = (idx: number) => {
     setSelectedScenarioIdx(idx);
-    const s = data?.scenarios[idx];
-    if (s) {
-      setCustomSubject(s.subject);
-      setCustomBody(s.body);
-      setCustomAmount(String(s.amountUsd));
+    const sc = scenarios[idx];
+    if (sc) {
+      setFaults({ ...sc.faults, externalWebhookUrl: faults.externalWebhookUrl || "" });
     }
   };
 
-  const handleRunScenario = async (idx?: number) => {
-    if (!data) return;
-    setRunning(true);
-    setErrorBanner(null);
+  const handleRunPipeline = async () => {
+    setBusyAction("run");
     try {
-      const targetIdx = idx ?? selectedScenarioIdx;
-      const base = data.scenarios[targetIdx] || data.scenarios[0];
-      const useCustom = idx === undefined;
-      const payload: IncomingEventPayload = {
-        ...base,
-        id: `evt_${Date.now().toString(36)}`,
-        subject: useCustom && customSubject ? customSubject : base.subject,
-        body: useCustom && customBody ? customBody : base.body,
-        amountUsd: useCustom ? Number(customAmount || 0) : base.amountUsd,
+      const payload =
+        inputMode === "custom"
+          ? {
+              customPrompt,
+              customAmountUsd,
+              faultOverrides: faults,
+              byokApiKey: byokKey || undefined,
+              clientRuns: runs,
+              clientDlq: dlq,
+              clientAudit: auditLog,
+            }
+          : {
+              scenarioIndex: selectedScenarioIdx,
+              faultOverrides: faults,
+              byokApiKey: byokKey || undefined,
+              clientRuns: runs,
+              clientDlq: dlq,
+              clientAudit: auditLog,
+            };
+
+      const resp = await fetch("/api/pipeline", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await resp.json()) as {
+        ok?: boolean;
+        run?: PipelineRunRecord;
+        runs?: PipelineRunRecord[];
+        dlq?: DeadLetterEntry[];
+        auditLog?: AuditLedgerEntry[];
+        error?: string;
       };
-      const res = await fetch("/api/pipeline", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ event: payload, allowRemoteLlm: true }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setErrorBanner(json.error || "Pipeline request failed");
-      } else if (json.run) {
-        setSelectedRunId(json.run.runId);
-        await loadState();
+      if (!resp.ok || !data.run) {
+        showToast(data.error || "Execution rejected");
+        return;
       }
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : "Network error");
+
+      const nextRuns = data.runs || [data.run, ...runs];
+      const nextDlq = data.dlq || dlq;
+      const nextAudit = data.auditLog || auditLog;
+
+      setRuns(nextRuns);
+      setDlq(nextDlq);
+      setAuditLog(nextAudit);
+      persistWorkspace(nextRuns, nextDlq, nextAudit);
+      setSelectedRunId(data.run.runId);
+      setSelectedNode(data.run.graphs.n8n.nodes[3] || data.run.graphs.n8n.nodes[0]);
+      showToast(
+        data.run.status === "pending_approval"
+          ? "Paused at Human Intervention Gate (>= $100 threshold)"
+          : data.run.repairedNodesCount > 0
+            ? `Self-Healing Agent repaired ${data.run.repairedNodesCount} nodes cleanly!`
+            : "Executed n8n + Make.com + Zapier cleanly!"
+      );
     } finally {
-      setRunning(false);
+      setBusyAction(null);
     }
   };
 
-  const handleHitlDecision = async (runId: string, decision: "approve" | "reject") => {
-    setBusyAction(`${runId}-${decision}`);
+  const handleHitlDecide = async (
+    runId: string,
+    decision: "approve" | "reject",
+    editedAmountUsd?: number,
+    operatorNote?: string
+  ) => {
+    setBusyAction("hitl");
     try {
-      const res = await fetch("/api/pipeline", {
+      const targetRun = runs.find((r) => r.runId === runId);
+      const resp = await fetch("/api/pipeline", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "hitl_decide", runId, decision }),
+        body: JSON.stringify({
+          action: "hitl_decide",
+          runId,
+          decision,
+          editedAmountUsd,
+          operatorNote,
+          targetRun,
+          clientRuns: runs,
+          clientDlq: dlq,
+          clientAudit: auditLog,
+        }),
       });
-      if (res.ok) {
-        await loadState();
+      const data = (await resp.json()) as {
+        run?: PipelineRunRecord;
+        runs?: PipelineRunRecord[];
+        dlq?: DeadLetterEntry[];
+        auditLog?: AuditLedgerEntry[];
+      };
+      if (data.run) {
+        const nextRuns = (data.runs || runs).map((r) => (r.runId === data.run!.runId ? data.run! : r));
+        const nextDlq = data.dlq || dlq;
+        const nextAudit = data.auditLog || auditLog;
+        setRuns(nextRuns);
+        setDlq(nextDlq);
+        setAuditLog(nextAudit);
+        persistWorkspace(nextRuns, nextDlq, nextAudit);
+        setSelectedNode(data.run.graphs.n8n.nodes[4]);
+        showToast(
+          decision === "approve"
+            ? "Human Approval Signed -> Resumed all 3 engines!"
+            : "Execution Rejected & Recorded to HMAC Ledger"
+        );
       }
     } finally {
       setBusyAction(null);
@@ -156,31 +266,34 @@ export default function RelayFlowConsole() {
   };
 
   const handleDlqReplay = async (dlqId: string) => {
-    setBusyAction(dlqId);
+    setBusyAction("dlq");
     try {
-      const res = await fetch("/api/pipeline", {
+      const resp = await fetch("/api/pipeline", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "dlq_replay", dlqId }),
+        body: JSON.stringify({
+          action: "dlq_replay",
+          dlqId,
+          clientRuns: runs,
+          clientDlq: dlq,
+          clientAudit: auditLog,
+        }),
       });
-      if (res.ok) {
-        await loadState();
+      const data = (await resp.json()) as {
+        runs?: PipelineRunRecord[];
+        dlq?: DeadLetterEntry[];
+        auditLog?: AuditLedgerEntry[];
+      };
+      if (data.dlq) {
+        const nextRuns = data.runs || runs;
+        const nextDlq = data.dlq;
+        const nextAudit = data.auditLog || auditLog;
+        setRuns(nextRuns);
+        setDlq(nextDlq);
+        setAuditLog(nextAudit);
+        persistWorkspace(nextRuns, nextDlq, nextAudit);
+        showToast("Self-Healing Agent patched failed node & replayed DLQ!");
       }
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleToggleKillSwitch = async () => {
-    if (!data) return;
-    setBusyAction("kill-switch");
-    try {
-      await fetch("/api/pipeline", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "kill_switch", paused: !data.paused }),
-      });
-      await loadState();
     } finally {
       setBusyAction(null);
     }
@@ -189,787 +302,512 @@ export default function RelayFlowConsole() {
   const handleRunEvals = async () => {
     setBusyAction("evals");
     try {
-      const res = await fetch("/api/evals", { method: "POST" });
-      const json = (await res.json()) as EvalReport;
-      setEvalReport(json);
-      await loadState();
+      const resp = await fetch("/api/evals", { method: "POST" });
+      const data = (await resp.json()) as EvalSuiteReport;
+      setEvalReport(data);
+      showToast(`Eval suite completed: ${data.passed}/${data.total} passed`);
     } finally {
       setBusyAction(null);
     }
   };
 
-  const handleCallMcp = async (method: string, params?: Record<string, unknown>) => {
+  const handleCallMcp = async (tool: string, scoped: boolean) => {
     setBusyAction("mcp");
     try {
-      const scopes =
-        mcpScopeMode === "full"
-          ? "read:runs,dispatch:automation,read:audit,refund:execute"
-          : "read:runs";
-      const res = await fetch("/api/mcp", {
+      const resp = await fetch("/api/mcp", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-mcp-scopes": scopes,
+          "x-mcp-scopes": scoped ? "read:runs,dispatch:automation,read:audit" : "read:runs",
         },
-        body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method, params }),
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: Date.now(),
+          method: "tools/call",
+          params: { name: tool, arguments: { runId: activeRun?.runId } },
+        }),
       });
-      const json = await res.json();
+      const json = await resp.json();
       setMcpOutput(JSON.stringify(json, null, 2));
-      await loadState();
     } finally {
       setBusyAction(null);
     }
   };
 
-  const downloadJson = (filename: string, obj: unknown) => {
-    const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+  const handleDownloadJson = (platform: AutomationPlatform) => {
+    if (!activeRun) return;
+    const json = activeRun.graphs[platform].nativeJson;
+    const blob = new Blob([JSON.stringify(json, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = filename;
+    a.download = `nodeweaver-${platform}-${activeRun.event.scenarioId}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    showToast(`Downloaded valid ${platform.toUpperCase()} blueprint JSON`);
   };
 
-  const activeRun =
-    data?.runs.find((r) => r.runId === selectedRunId) || data?.runs[0] || null;
-  const pendingHitlRuns = data?.runs.filter((r) => r.status === "pending_approval") || [];
-  const openDlq = data?.dlq.filter((d) => d.status === "open") || [];
-  const activeArtifact = activeRun?.dispatches.find(
-    (d) => d.platform === selectedPlatformJson
-  );
+  const platformsToShow: AutomationPlatform[] =
+    engineFilter === "all" ? ["n8n", "make", "zapier"] : [engineFilter];
+
+  const repairedTotal = runs.reduce((acc, r) => acc + r.repairedNodesCount, 0);
+  const pausedTotal = runs.filter((r) => r.hitl.status === "pending").length;
 
   return (
-    <div className="min-h-screen bg-[#060a12] text-slate-100">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#080d17]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
+    <div className="min-h-screen flex flex-col">
+      {/* Studio Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-[#DDD4C3] bg-[#FFFDF9]/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
-              <Workflow className="h-5 w-5" />
-            </div>
+            {/* Custom Tactile Brand SVG */}
+            <svg width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+              <rect width="36" height="36" rx="9" fill="#161513" />
+              <circle cx="11" cy="18" r="3" fill="#EA4B71" />
+              <circle cx="25" cy="11" r="3" fill="#10B981" />
+              <circle cx="25" cy="25" r="3" fill="#F59E0B" />
+              <path d="M14 18H18.5C20.5 18 20.5 11 22 11M18.5 18C20.5 18 20.5 25 22 25" stroke="#FFFDF9" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight text-white">
-                  RelayFlow AI
+                <h1 className="text-lg font-extrabold tracking-tight text-[#161513]">
+                  NodeWeaver Studio
                 </h1>
-                <span className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-medium text-cyan-300">
-                  by Akash Jadon
+                <span className="rounded-full border border-[#DDD4C3] bg-[#F6F2EA] px-2 py-0.5 font-code text-[10px] font-semibold uppercase text-[#5C574F]">
+                  Akash Jadon
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
-                Multi-Agent ClientOps · Real n8n + Make.com + Zapier Dispatcher &amp; Scoped MCP
+              <p className="text-xs text-[#5C574F]">
+                <span className="font-editorial italic text-[13px]">Visible</span> Tri-Engine Automations (n8n · Make.com · Zapier) + Autonomous Self-Heal &amp; HITL
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            <div className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-1.5 font-mono text-slate-300">
-              Spend: <span className="text-emerald-400">${(data?.spendUsedUsd ?? 0).toFixed(4)}</span> / ${data?.dailySpendCapUsd ?? 25}
+          {/* Live Studio Telemetry + BYOK + Engine Focus Tabs */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="hidden xl:flex items-center gap-2 rounded-lg border border-[#E5DEC9] bg-[#FAF7F0] px-3 py-1.5 font-code text-[11px]">
+              <span className="text-[#0F766E] font-bold">{runs.length} Runs</span>
+              <span className="text-[#CFC5B2]">|</span>
+              <span className="text-[#0D9488] font-bold">{repairedTotal} Self-Healed Nodes</span>
+              <span className="text-[#CFC5B2]">|</span>
+              <span className={pausedTotal > 0 ? "text-[#B45309] font-bold" : "text-[#5C574F]"}>
+                {pausedTotal} HITL Paused
+              </span>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-slate-300">
-              Engines: <span className="font-semibold text-emerald-300">n8n · Make · Zapier</span>
+
+            <div className="inline-flex rounded-lg border border-[#D6CEBC] bg-[#FAF7F0] p-0.5 text-xs font-semibold">
+              {[
+                { id: "all", label: "All 3 Engines" },
+                { id: "n8n", label: "n8n" },
+                { id: "make", label: "Make.com" },
+                { id: "zapier", label: "Zapier" },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setEngineFilter(t.id as typeof engineFilter)}
+                  className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                    engineFilter === t.id
+                      ? "bg-[#161513] text-[#FFFDF9]"
+                      : "text-[#5C574F] hover:text-[#161513]"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
+
             <button
               type="button"
-              onClick={handleToggleKillSwitch}
-              disabled={busyAction === "kill-switch"}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-semibold transition ${
-                data?.paused
-                  ? "border-rose-500/60 bg-rose-500/20 text-rose-200"
-                  : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+              onClick={() => setShowKeyBox((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                byokKey
+                  ? "border-[#0F766E] bg-[#ECFDF5] text-[#0F766E]"
+                  : "border-[#D6CEBC] bg-white text-[#161513] hover:bg-[#F5F1E8]"
               }`}
             >
-              <Lock className="h-3.5 w-3.5" />
-              {data?.paused ? "KILL SWITCH ON (Paused)" : "Pipelines Armed"}
+              <Key className="h-3.5 w-3.5" />
+              {byokKey ? "BYOK Live LLM ON" : "Optional API Key"}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleRunEvals}
+              disabled={busyAction !== null}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D6CEBC] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#161513] hover:bg-[#F5F1E8] cursor-pointer"
+            >
+              <Terminal className="h-3.5 w-3.5 text-[#0F766E]" />
+              Verify 8 Evals
             </button>
           </div>
         </div>
+
+        {showKeyBox && (
+          <div className="border-t border-[#E8E0D1] bg-[#FAF7F0] px-4 py-2.5 sm:px-6">
+            <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-3 text-xs">
+              <span className="font-semibold text-[#161513]">OpenRouter BYOK Key (optional):</span>
+              <input
+                type="password"
+                value={byokKey}
+                onChange={(e) => setByokKey(e.target.value)}
+                placeholder="sk-or-v1-... (leave blank for deterministic grounded policy mode)"
+                className="min-w-[280px] flex-1 max-w-md rounded-lg border border-[#D4CAB7] bg-white px-3 py-1 font-code text-xs text-[#161513]"
+              />
+              <span className="text-[#5C574F]">
+                When provided, Ops Architect calls OpenRouter live before compiling node payloads.
+              </span>
+            </div>
+          </div>
+        )}
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">
-        {/* Plain English Explanation Banner */}
-        <section className="rounded-xl border border-slate-800/90 bg-gradient-to-r from-slate-900/90 via-[#0d1526] to-slate-900/90 p-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="space-y-1">
-              <div className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
-                What This System Solves in Plain English
+      {/* Main 3-Column Architectural Workbench */}
+      <main className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-4 p-4 lg:grid-cols-[310px_minmax(0,1fr)_350px] sm:p-6">
+        {/* LEFT RAIL: Real Problem Intake + Fault Controls + History */}
+        <section className="space-y-4">
+          <div className="rounded-xl border border-[#DDD4C3] bg-[#FFFDF9] p-4 shadow-[0_2px_10px_rgba(22,21,19,0.04)] space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#5C574F] flex items-center gap-1.5">
+                <Layers className="h-3.5 w-3.5 text-[#161513]" />
+                Problem Workbench
+              </h2>
+              <div className="inline-flex rounded-md border border-[#E5DEC9] bg-[#FAF7F0] p-0.5 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setInputMode("scenarios")}
+                  className={`rounded px-2 py-0.5 cursor-pointer ${
+                    inputMode === "scenarios" ? "bg-[#161513] text-white" : "text-[#5C574F]"
+                  }`}
+                >
+                  Scenarios
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputMode("custom")}
+                  className={`rounded px-2 py-0.5 cursor-pointer ${
+                    inputMode === "custom" ? "bg-[#161513] text-white" : "text-[#5C574F]"
+                  }`}
+                >
+                  Architect Prompt
+                </button>
               </div>
-              <p className="text-sm text-slate-200 leading-relaxed">
-                For Shopify brands and digital agencies: every incoming refund claim, failed invoice, or B2B lead passes through{" "}
-                <strong className="text-white">5 AI Agents</strong> (Prompt-Injection Shield → Grounded Evidence Verifier → Cost Router → Human Approval Gate) before compiling &amp; firing real webhooks across{" "}
-                <strong className="text-cyan-300">n8n</strong>, <strong className="text-violet-300">Make.com</strong>, and{" "}
-                <strong className="text-orange-300">Zapier</strong>.
-              </p>
             </div>
-            <div className="flex shrink-0 gap-2">
-              <a
-                href="https://akashworks.online"
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-500"
-              >
-                akashworks.online
-              </a>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab("evals");
-                  void handleRunEvals();
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
-              >
-                <FileCheck2 className="h-3.5 w-3.5" />
-                Run 8 Reliability Evals
-              </button>
+
+            {inputMode === "scenarios" ? (
+              <div className="space-y-2">
+                {scenarios.map((sc, idx) => {
+                  const active = selectedScenarioIdx === idx;
+                  return (
+                    <button
+                      key={sc.id}
+                      type="button"
+                      onClick={() => handleSelectScenario(idx)}
+                      className={`w-full rounded-lg border p-2.5 text-left transition-all cursor-pointer ${
+                        active
+                          ? "border-[#161513] bg-[#F5F1E8] shadow-xs"
+                          : "border-[#E8E0D1] bg-white hover:border-[#CFC5B2]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-code text-[10px] font-bold uppercase text-[#0F766E]">
+                          {sc.source.split("/")[0]}
+                        </span>
+                        <span className="font-code text-[10.5px] font-bold text-[#161513]">
+                          ${sc.amountUsd.toFixed(0)}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-xs font-bold text-[#161513]">{sc.title}</div>
+                      <p className="mt-1 line-clamp-2 text-[11px] text-[#5C574F]">{sc.problemStatement}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <label className="block text-xs font-semibold text-[#161513]">
+                  Describe Any Automation Problem
+                </label>
+                <textarea
+                  rows={4}
+                  value={customPrompt}
+                  onChange={(e) => setCustomPrompt(e.target.value)}
+                  className="w-full rounded-lg border border-[#D4CAB7] bg-white p-2.5 text-xs text-[#161513] focus:border-[#161513] focus:outline-none"
+                />
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#5C574F] mb-1">
+                    Transaction / Claim Amount (USD)
+                  </label>
+                  <input
+                    type="number"
+                    value={customAmountUsd}
+                    onChange={(e) => setCustomAmountUsd(Number(e.target.value || 0))}
+                    className="w-full rounded-lg border border-[#D4CAB7] bg-white px-2.5 py-1.5 font-code text-xs text-[#161513]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Interactive Fault & Resilience Controls */}
+            <div className="rounded-lg border border-[#E5DEC9] bg-[#FAF7F0] p-3 space-y-2">
+              <div className="font-code text-[10.5px] font-bold uppercase text-[#5C574F]">
+                Fault Injection &amp; Recovery Lab
+              </div>
+              {[
+                {
+                  key: "simulateRateLimit429",
+                  label: "Inject 429 Rate Limit (Warehouse A)",
+                },
+                {
+                  key: "injectBrokenSchema",
+                  label: "Inject Missing customer.phone Field",
+                },
+                {
+                  key: "autoSelfHeal",
+                  label: "Auto-Invoke Self-Healing Repair Agent",
+                },
+                {
+                  key: "forceHitlPause",
+                  label: "Force Human Intervention Hold",
+                },
+              ].map((ctrl) => (
+                <label key={ctrl.key} className="flex items-center justify-between gap-2 text-xs text-[#161513] cursor-pointer">
+                  <span>{ctrl.label}</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(faults[ctrl.key as keyof FaultInjectionConfig])}
+                    onChange={(e) =>
+                      setFaults((prev) => ({ ...prev, [ctrl.key]: e.target.checked }))
+                    }
+                    className="h-4 w-4 accent-[#0F766E] rounded cursor-pointer"
+                  />
+                </label>
+              ))}
+
+              <div className="pt-1">
+                <label className="block text-[11px] font-semibold text-[#5C574F] mb-1">
+                  Target Webhook URL (blank = live /api/webhook-echo)
+                </label>
+                <input
+                  type="text"
+                  value={faults.externalWebhookUrl || ""}
+                  onChange={(e) => setFaults((p) => ({ ...p, externalWebhookUrl: e.target.value }))}
+                  placeholder="/api/webhook-echo or https://..."
+                  className="w-full rounded-md border border-[#D4CAB7] bg-white px-2.5 py-1 font-code text-[11px] text-[#161513]"
+                />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={handleRunPipeline}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#161513] px-4 py-2.5 text-sm font-bold text-[#FFFDF9] shadow-xs hover:bg-[#2A2825] disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              {busyAction === "run" ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : inputMode === "custom" ? (
+                <Wand2 className="h-4 w-4 text-[#10B981]" />
+              ) : (
+                <Play className="h-4 w-4 text-[#10B981]" />
+              )}
+              {busyAction === "run"
+                ? "Running Agents + 3 Engines..."
+                : inputMode === "custom"
+                  ? "Synthesize & Execute Across All 3"
+                  : "Execute Agents & Visible Nodes"}
+            </button>
+          </div>
+
+          {/* Execution Run Selector */}
+          <div className="rounded-xl border border-[#DDD4C3] bg-[#FFFDF9] p-4 shadow-[0_2px_10px_rgba(22,21,19,0.04)] space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#5C574F]">
+              Execution Timeline ({runs.length})
+            </h3>
+            <div className="space-y-1.5 max-h-60 overflow-y-auto">
+              {runs.map((r) => (
+                <button
+                  key={r.runId}
+                  type="button"
+                  onClick={() => {
+                    setSelectedRunId(r.runId);
+                    setSelectedNode(r.graphs.n8n.nodes[3] || r.graphs.n8n.nodes[0]);
+                  }}
+                  className={`w-full rounded-lg border px-2.5 py-2 text-left text-xs transition-colors cursor-pointer ${
+                    activeRun?.runId === r.runId
+                      ? "border-[#161513] bg-[#F5F1E8]"
+                      : "border-[#E8E0D1] bg-white hover:bg-[#FAF7F0]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-bold text-[#161513]">{r.event.title}</span>
+                    <span
+                      className={`shrink-0 rounded px-1.5 py-0.5 font-code text-[9.5px] font-bold uppercase ${
+                        r.status === "pending_approval"
+                          ? "bg-[#FFFBEB] text-[#B45309]"
+                          : r.status === "blocked_by_shield" || r.status === "rejected"
+                            ? "bg-[#FFF7ED] text-[#C2410C]"
+                            : "bg-[#ECFDF5] text-[#0F766E]"
+                      }`}
+                    >
+                      {r.status.replace(/_/g, " ")}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between font-code text-[10px] text-[#6E675C]">
+                    <span>${r.event.amountUsd.toFixed(0)} · {r.repairedNodesCount} healed</span>
+                    <span>{r.totalDurationMs}ms</span>
+                  </div>
+                </button>
+              ))}
             </div>
           </div>
         </section>
 
-        {errorBanner && (
-          <div className="flex items-center justify-between rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-200">
-            <span>{errorBanner}</span>
-            <button type="button" onClick={() => setErrorBanner(null)} className="text-xs underline">
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {/* Navigation Tabs */}
-        <nav className="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
-          {(
-            [
-              ["orchestrator", "Orchestrator & Multi-Engine Runs"],
-              ["hitl", `HITL Approvals (${pendingHitlRuns.length})`],
-              ["dlq", `Dead-Letter Queue (${openDlq.length})`],
-              ["mcp", "Scoped MCP & Audit Ledger"],
-              ["evals", "Eval Suite"],
-              ["runbook", "Operator Runbook"],
-            ] as Array<[ActiveTab, string]>
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setActiveTab(id)}
-              className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-                activeTab === id
-                  ? "bg-cyan-500/20 text-cyan-200 border border-cyan-500/50"
-                  : "bg-slate-900/70 text-slate-400 border border-slate-800 hover:text-slate-200"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-
-        {/* TAB 1: ORCHESTRATOR */}
-        {activeTab === "orchestrator" && (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            {/* Left column: Event Trigger & Run History */}
-            <div className="space-y-4 lg:col-span-5">
-              <div className="rounded-xl border border-slate-800 bg-[#0b111e] p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-white">1. Trigger Incoming Webhook</h2>
-                  <span className="text-[11px] text-slate-400">5 real scenarios</span>
-                </div>
-
-                <div className="grid grid-cols-1 gap-1.5">
-                  {data?.scenarios.map((s, idx) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => handleSelectScenario(idx)}
-                      className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition ${
-                        selectedScenarioIdx === idx
-                          ? "border-cyan-500/60 bg-cyan-500/10 text-cyan-100"
-                          : "border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700"
-                      }`}
-                    >
-                      <span className="font-medium truncate pr-2">{s.subject}</span>
-                      <span className="shrink-0 font-mono text-[11px] text-slate-400">
-                        ${s.amountUsd}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-
-                <div className="space-y-2 pt-1">
-                  <label className="block text-[11px] font-medium text-slate-400">
-                    Event Subject
-                  </label>
-                  <input
-                    value={customSubject}
-                    onChange={(e) => setCustomSubject(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
-                  />
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="col-span-2">
-                      <label className="block text-[11px] font-medium text-slate-400">
-                        Payload Body
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={customBody}
-                        onChange={(e) => setCustomBody(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-400">
-                        Amount ($)
-                      </label>
-                      <input
-                        type="number"
-                        value={customAmount}
-                        onChange={(e) => setCustomAmount(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
-                      />
-                      <p className="mt-1 text-[10px] text-slate-500">
-                        &ge; $100 pauses in HITL
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={running}
-                  onClick={() => void handleRunScenario()}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-cyan-600 py-2.5 text-xs font-bold text-white hover:bg-cyan-500 disabled:opacity-50"
-                >
-                  <Play className="h-3.5 w-3.5" />
-                  {running
-                    ? "Running 5 Agents & Compiling n8n/Make/Zapier..."
-                    : "Execute 5-Agent + 3-Engine Pipeline"}
-                </button>
-              </div>
-
-              {/* Execution History */}
-              <div className="rounded-xl border border-slate-800 bg-[#0b111e] p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-white">Recent Executions</h2>
-                  <button
-                    type="button"
-                    onClick={() => void loadState()}
-                    className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-white"
-                  >
-                    <RefreshCw className="h-3 w-3" /> Refresh
-                  </button>
-                </div>
-                <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
-                  {data?.runs.map((run) => (
-                    <button
-                      key={run.runId}
-                      type="button"
-                      onClick={() => setSelectedRunId(run.runId)}
-                      className={`w-full rounded-lg border p-2.5 text-left transition ${
-                        activeRun?.runId === run.runId
-                          ? "border-emerald-500/60 bg-emerald-500/10"
-                          : "border-slate-800 bg-slate-900/50 hover:border-slate-700"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-xs font-semibold text-slate-100">
-                          {run.event.subject}
-                        </span>
-                        <span
-                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                            STATUS_STYLE[run.status] || "border-slate-700 text-slate-300"
-                          }`}
-                        >
-                          {run.status.replace(/_/g, " ")}
-                        </span>
-                      </div>
-                      <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
-                        <span>{run.triage.provider}</span>
-                        <span className="font-mono">{run.totalDurationMs}ms</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Right column: Active Run Inspector */}
-            <div className="space-y-4 lg:col-span-7">
-              {activeRun ? (
-                <>
-                  {/* 5 Agent Stages Trace */}
-                  <div className="rounded-xl border border-slate-800 bg-[#0b111e] p-4 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                      <div>
-                        <span className="font-mono text-[11px] text-slate-400">
-                          {activeRun.runId}
-                        </span>
-                        <h3 className="text-sm font-bold text-white">
-                          {activeRun.event.subject}
-                        </h3>
-                      </div>
-                      <span
-                        className={`rounded-full border px-2.5 py-1 text-xs font-bold uppercase ${
-                          STATUS_STYLE[activeRun.status] || ""
-                        }`}
-                      >
-                        {activeRun.status.replace(/_/g, " ")}
-                      </span>
-                    </div>
-
-                    {/* Stage Cards */}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      {/* Shield */}
-                      <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-1.5">
-                        <div className="flex items-center justify-between text-xs font-semibold">
-                          <span className="flex items-center gap-1.5 text-slate-200">
-                            {activeRun.shield.passed ? (
-                              <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                            ) : (
-                              <ShieldAlert className="h-4 w-4 text-rose-400" />
-                            )}
-                            1. Shield &amp; PII Agent
-                          </span>
-                          <span className="font-mono text-[11px] text-slate-400">
-                            Risk {activeRun.shield.riskScore}/100
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-300">
-                          {activeRun.shield.passed
-                            ? `Clean payload · Masked PII: ${activeRun.shield.piiFieldsMasked.join(", ") || "none"}`
-                            : `BLOCKED Threats: ${activeRun.shield.threatsDetected.join(", ")}`}
-                        </p>
-                      </div>
-
-                      {/* Model Cost Router */}
-                      <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-1.5">
-                        <div className="flex items-center justify-between text-xs font-semibold">
-                          <span className="flex items-center gap-1.5 text-slate-200">
-                            <Cpu className="h-4 w-4 text-cyan-400" />
-                            2. Model &amp; Spend Router
-                          </span>
-                          <span className="font-mono text-[11px] text-emerald-400">
-                            ${activeRun.modelRoute.estimatedCostUsd.toFixed(4)}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-300 truncate">
-                          {activeRun.modelRoute.selectedModel} ({activeRun.modelRoute.stepsUsed}/{activeRun.modelRoute.maxSteps} steps)
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Evidence Grounding */}
-                    <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3 space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-white">
-                          3. Grounded Policy Agent ({activeRun.triage.provider} · {activeRun.triage.mode})
-                        </span>
-                        <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300">
-                          {activeRun.triage.evidenceQuotes.length} Verified Quote(s) · Hallucination Guard ON
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-200">{activeRun.triage.summary}</p>
-                      <div className="space-y-1">
-                        {activeRun.triage.evidenceQuotes.map((q, i) => (
-                          <div
-                            key={i}
-                            className="rounded border border-slate-800 bg-slate-950/80 px-2.5 py-1.5 text-[11px] text-slate-300"
-                          >
-                            <span className="font-semibold text-cyan-300">Evidence Quote:</span> &ldquo;{q.quote}&rdquo;
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* HITL Gate Status */}
-                    {activeRun.status === "pending_approval" && (
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
-                        <div className="text-xs text-amber-200">
-                          <span className="font-bold">4. HITL Approval Required:</span>{" "}
-                          {activeRun.hitl.reason}
-                        </div>
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            onClick={() => void handleHitlDecision(activeRun.runId, "approve")}
-                            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
-                          >
-                            Approve &amp; Dispatch
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleHitlDecision(activeRun.runId, "reject")}
-                            className="rounded-lg border border-rose-500/50 bg-rose-500/20 px-3 py-1.5 text-xs font-semibold text-rose-200"
-                          >
-                            Reject
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Side-by-Side n8n / Make.com / Zapier Engines */}
-                  <div className="rounded-xl border border-slate-800 bg-[#0b111e] p-4 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-sm font-bold text-white">
-                        5. Multi-Engine Dispatch Results (n8n + Make.com + Zapier)
-                      </h3>
-                      <span className="text-[11px] text-slate-400">
-                        Schema-validated &amp; executed side-by-side
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                      {activeRun.dispatches.map((d) => (
-                        <div
-                          key={d.platform}
-                          className="rounded-lg border border-slate-800 bg-slate-900/70 p-3 space-y-2"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold uppercase text-white">
-                              {d.platform === "make" ? "Make.com" : d.platform}
-                            </span>
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                                STATUS_STYLE[d.status] || ""
-                              }`}
-                            >
-                              HTTP {d.httpStatus}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-slate-400">
-                            {d.nodeCount} nodes · Schema {d.schemaValid ? "VALID" : "INVALID"} · {d.latencyMs}ms
-                          </div>
-                          <div className="space-y-1">
-                            {d.executedSteps.map((st) => (
-                              <div
-                                key={st.stepId}
-                                className="flex items-center gap-1.5 text-[11px] text-slate-300"
-                              >
-                                {st.status === "ok" ? (
-                                  <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-400" />
-                                ) : st.status === "skipped" ? (
-                                  <AlertTriangle className="h-3 w-3 shrink-0 text-amber-400" />
-                                ) : (
-                                  <XCircle className="h-3 w-3 shrink-0 text-rose-400" />
-                                )}
-                                <span className="truncate">{st.name}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Inspect / Export Compiled Workflow JSON */}
-                    <div className="space-y-2 border-t border-slate-800 pt-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex gap-1.5">
-                          {(["n8n", "make", "zapier"] as AutomationPlatform[]).map((p) => (
-                            <button
-                              key={p}
-                              type="button"
-                              onClick={() => setSelectedPlatformJson(p)}
-                              className={`rounded-md px-2.5 py-1 text-xs font-semibold uppercase ${
-                                selectedPlatformJson === p
-                                  ? "bg-slate-700 text-white"
-                                  : "bg-slate-900 text-slate-400 hover:text-slate-200"
-                              }`}
-                            >
-                              {p === "make" ? "Make.com Blueprint" : p === "n8n" ? "n8n Workflow" : "Zapier Spec"}
-                            </button>
-                          ))}
-                        </div>
-                        {activeArtifact && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              downloadJson(
-                                `relayflow-${selectedPlatformJson}-${activeRun.scenarioId}.json`,
-                                activeArtifact.artifactJson
-                              )
-                            }
-                            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
-                          >
-                            <Download className="h-3.5 w-3.5" /> Download Importable JSON
-                          </button>
-                        )}
-                      </div>
-                      <pre className="max-h-60 overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] text-emerald-300">
-                        {activeArtifact
-                          ? JSON.stringify(activeArtifact.artifactJson, null, 2)
-                          : "Select an engine above"}
-                      </pre>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="rounded-xl border border-slate-800 bg-[#0b111e] p-8 text-center text-sm text-slate-400">
-                  Loading orchestration state...
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 2: HITL APPROVALS */}
-        {activeTab === "hitl" && (
-          <section className="rounded-xl border border-slate-800 bg-[#0b111e] p-5 space-y-4">
-            <h2 className="text-base font-bold text-white">
-              Human-in-the-Loop Financial &amp; Outbound Approval Queue
-            </h2>
-            {pendingHitlRuns.length === 0 ? (
-              <p className="text-sm text-slate-400">
-                No pending approvals right now. Run Scenario 2 ($640 Wholesale Freight Claim) in Orchestrator to trigger HITL pause.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {pendingHitlRuns.map((run) => (
-                  <div
-                    key={run.runId}
-                    className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4"
-                  >
-                    <div className="space-y-1 max-w-2xl">
-                      <div className="flex items-center gap-2 text-xs text-amber-300 font-semibold">
-                        <AlertTriangle className="h-4 w-4" />
-                        {run.hitl.policyRule} · ${run.event.amountUsd.toFixed(2)}
-                      </div>
-                      <h3 className="text-sm font-bold text-white">{run.event.subject}</h3>
-                      <p className="text-xs text-slate-300">{run.triage.summary}</p>
-                      <p className="text-[11px] text-slate-400">
-                        Draft Reply: &ldquo;{run.triage.draftCustomerReply}&rdquo;
-                      </p>
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled={busyAction === `${run.runId}-approve`}
-                        onClick={() => void handleHitlDecision(run.runId, "approve")}
-                        className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500"
-                      >
-                        Approve &amp; Dispatch All Engines
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyAction === `${run.runId}-reject`}
-                        onClick={() => void handleHitlDecision(run.runId, "reject")}
-                        className="rounded-lg border border-rose-500/50 bg-rose-500/15 px-4 py-2 text-xs font-semibold text-rose-200"
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* TAB 3: DLQ RECOVERY */}
-        {activeTab === "dlq" && (
-          <section className="rounded-xl border border-slate-800 bg-[#0b111e] p-5 space-y-4">
-            <h2 className="text-base font-bold text-white">
-              Dead-Letter Queue (Make builtin:Break + n8n ErrorTrigger Capture)
-            </h2>
-            {!data?.dlq.length ? (
-              <p className="text-sm text-slate-400">
-                No dead-letter events yet. Run Scenario 5 (Stripe Dunning 503 Resilience Test) to trigger DLQ capture and replay.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {data.dlq.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 text-xs font-bold">
-                        <span className="uppercase text-cyan-300">{item.platform}</span>
-                        <span className="font-mono text-rose-300">HTTP {item.errorCode}</span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] ${
-                            item.status === "replayed_ok"
-                              ? "bg-emerald-500/20 text-emerald-300"
-                              : "bg-orange-500/20 text-orange-300"
-                          }`}
-                        >
-                          {item.status}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-300">{item.errorMessage}</p>
-                    </div>
-                    {item.status === "open" && (
-                      <button
-                        type="button"
-                        disabled={busyAction === item.id}
-                        onClick={() => void handleDlqReplay(item.id)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-cyan-500"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" /> Replay Event Now
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* TAB 4: MCP & HMAC AUDIT LOG */}
-        {activeTab === "mcp" && (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <section className="rounded-xl border border-slate-800 bg-[#0b111e] p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-                  <Terminal className="h-4 w-4 text-cyan-400" /> Live JSON-RPC 2.0 MCP Tester (`/api/mcp`)
-                </h2>
-                <select
-                  value={mcpScopeMode}
-                  onChange={(e) => setMcpScopeMode(e.target.value as "full" | "readonly")}
-                  className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200"
-                >
-                  <option value="full">Caller Scopes: full (w/o HITL token)</option>
-                  <option value="readonly">Caller Scopes: read:runs only</option>
-                </select>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleCallMcp("tools/list")}
-                  className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold hover:bg-slate-700"
-                >
-                  tools/list
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleCallMcp("tools/call", { name: "list_clientops_runs", arguments: { limit: 3 } })}
-                  className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold hover:bg-slate-700"
-                >
-                  call: list_clientops_runs
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void handleCallMcp("tools/call", {
-                      name: "execute_high_value_refund",
-                      arguments: { orderId: "SHP-90244", amountUsd: 640 },
-                    })
-                  }
-                  className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-200"
-                >
-                  Test Unapproved Refund Guardrail
-                </button>
-              </div>
-              <pre className="max-h-72 overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] text-cyan-200">
-                {mcpOutput || "Click any MCP action above to execute live JSON-RPC against /api/mcp."}
-              </pre>
-            </section>
-
-            <section className="rounded-xl border border-slate-800 bg-[#0b111e] p-4 space-y-3">
-              <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-                <Activity className="h-4 w-4 text-emerald-400" /> Chained SHA-256 HMAC Audit Ledger
-              </h2>
-              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                {data?.auditLog.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-xs space-y-1"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-white">{entry.action}</span>
-                      <span className="font-mono text-[10px] text-cyan-300">{entry.scope}</span>
-                    </div>
-                    <p className="text-[11px] text-slate-300">{entry.detail}</p>
-                    <div className="font-mono text-[10px] text-slate-500 truncate">
-                      HMAC: {entry.hmacSignature}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          </div>
-        )}
-
-        {/* TAB 5: EVALS */}
-        {activeTab === "evals" && (
-          <section className="rounded-xl border border-slate-800 bg-[#0b111e] p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold text-white">
-                  Automated Reliability, Injection &amp; Engine Compliance Evals
-                </h2>
-                <p className="text-xs text-slate-400">
-                  Verifies Prompt Shield, PII redaction, quote grounding, HITL approvals, 3-engine schema validity, DLQ replay &amp; MCP RBAC.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={busyAction === "evals"}
-                onClick={() => void handleRunEvals()}
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500"
-              >
-                {busyAction === "evals" ? "Running Evals..." : "Run Eval Benchmark Now"}
+        {/* CENTER STAGE: Visible Working AI Agents + Real Visible Tri-Engine Node Graphs */}
+        <section className="space-y-4 min-w-0">
+          {toastMsg && (
+            <div className="rounded-xl border border-[#161513] bg-[#161513] px-4 py-2.5 text-xs font-semibold text-[#FFFDF9] shadow-sm flex items-center justify-between">
+              <span>{toastMsg}</span>
+              <button type="button" onClick={() => setToastMsg(null)} className="text-[#CFC5B2] hover:text-white cursor-pointer">
+                Dismiss
               </button>
             </div>
-            {evalReport && (
-              <div className="space-y-3">
-                <div className="flex gap-4 text-sm font-bold">
-                  <span className="text-emerald-400">
-                    Passed: {evalReport.passed}/{evalReport.total} ({evalReport.passRate}%)
-                  </span>
-                  <span className="text-slate-400 font-normal text-xs self-center">
-                    Ran at {evalReport.ranAt}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                  {evalReport.results.map((r) => (
-                    <div
-                      key={r.id}
-                      className={`rounded-lg border p-3 text-xs space-y-1 ${
-                        r.passed
-                          ? "border-emerald-500/30 bg-emerald-500/5"
-                          : "border-rose-500/40 bg-rose-500/10"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between font-bold">
-                        <span className="text-white">{r.name}</span>
-                        <span className={r.passed ? "text-emerald-400" : "text-rose-400"}>
-                          {r.passed ? "PASS" : "FAIL"}
-                        </span>
-                      </div>
-                      <div className="text-slate-400">Expected: {r.expected}</div>
-                      <div className="font-mono text-[11px] text-slate-300">Actual: {r.actual}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </section>
-        )}
+          )}
 
-        {/* TAB 6: OPERATOR RUNBOOK */}
-        {activeTab === "runbook" && (
-          <section className="rounded-xl border border-slate-800 bg-[#0b111e] p-5 space-y-4 text-xs leading-relaxed text-slate-300">
-            <h2 className="text-base font-bold text-white">
-              Agent &amp; Automation Operator Runbook (RelayFlow AI)
-            </h2>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4 space-y-2">
-                <h3 className="font-bold text-emerald-300">What Agents Can Do Autonomously</h3>
-                <ul className="list-disc pl-4 space-y-1">
-                  <li>Validate incoming webhooks, strip PII, and reject prompt-injection attacks.</li>
-                  <li>Extract quote-grounded policy classifications without inventing promises.</li>
-                  <li>Compile &amp; dispatch B2B CRM leads and refunds strictly under <strong>$100.00</strong> across n8n, Make.com, and Zapier.</li>
-                </ul>
+          {/* Active Problem Context + HITL Intervention Banner */}
+          {activeRun && (
+            <div className="rounded-xl border border-[#DDD4C3] bg-[#FFFDF9] p-4 shadow-[0_2px_10px_rgba(22,21,19,0.04)] space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded bg-[#161513] px-2 py-0.5 font-code text-[10px] font-bold uppercase text-white">
+                      {activeRun.runId}
+                    </span>
+                    <span className="font-code text-xs text-[#5C574F]">
+                      {activeRun.event.source} · Provider: {activeRun.triage.provider}
+                    </span>
+                  </div>
+                  <h2 className="text-lg font-extrabold text-[#161513]">{activeRun.event.title}</h2>
+                  <p className="text-xs text-[#5C574F] max-w-3xl">{activeRun.triage.summary}</p>
+                </div>
+
+                {activeRun.hitl.status === "pending" && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#F59E0B] bg-[#FFFBEB] px-3 py-2">
+                    <PauseCircle className="h-4 w-4 text-[#B45309]" />
+                    <span className="text-xs font-bold text-[#78350F]">
+                      Human Intervention Paused (${activeRun.hitl.amountUsd.toFixed(2)})
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() => handleHitlDecide(activeRun.runId, "approve")}
+                      className="rounded-lg bg-[#0F766E] px-2.5 py-1 text-xs font-bold text-white hover:bg-[#0D5F58] cursor-pointer"
+                    >
+                      Approve &amp; Resume
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() => handleHitlDecide(activeRun.runId, "reject")}
+                      className="rounded-lg border border-[#C2410C] bg-white px-2.5 py-1 text-xs font-bold text-[#C2410C] hover:bg-[#FFF7ED] cursor-pointer"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                )}
               </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4 space-y-2">
-                <h3 className="font-bold text-amber-300">What Requires Human Approval / Kill Switch</h3>
-                <ul className="list-disc pl-4 space-y-1">
-                  <li>Any refund or credit <strong>&ge; $100.00</strong> pauses automatically in the HITL Queue.</li>
-                  <li>MCP <code>execute_high_value_refund</code> rejects calls lacking <code>refund:execute</code> scope or valid approval tokens.</li>
-                  <li>Header <strong>Kill Switch</strong> immediately halts all automated dispatches across all 3 engines (HTTP 423).</li>
-                </ul>
+
+              {/* Visible Working AI Agent Crew Timeline */}
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+                {activeRun.agents.map((agent) => (
+                  <div
+                    key={agent.agentId}
+                    className={`rounded-lg border p-2.5 text-xs ${
+                      agent.status === "repaired"
+                        ? "border-[#99F6E4] bg-[#F0FDFA]"
+                        : agent.status === "paused"
+                          ? "border-[#FDE68A] bg-[#FFFBEB]"
+                          : agent.status === "blocked"
+                            ? "border-[#FED7AA] bg-[#FFF7ED]"
+                            : "border-[#E5DEC9] bg-[#FAF7F0]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-bold text-[#161513] flex items-center gap-1.5">
+                        {agent.status === "repaired" ? (
+                          <Sparkles className="h-3.5 w-3.5 text-[#0D9488]" />
+                        ) : agent.status === "paused" ? (
+                          <PauseCircle className="h-3.5 w-3.5 text-[#B45309]" />
+                        ) : agent.status === "blocked" ? (
+                          <AlertOctagon className="h-3.5 w-3.5 text-[#C2410C]" />
+                        ) : (
+                          <Bot className="h-3.5 w-3.5 text-[#0F766E]" />
+                        )}
+                        {agent.agentName}
+                      </span>
+                      <span className="font-code text-[10px] text-[#5C574F]">{agent.durationMs}ms</span>
+                    </div>
+                    <div className="font-code text-[10px] text-[#5C574F] mt-0.5">{agent.roleTitle}</div>
+                    <p className="mt-1.5 text-[11px] text-[#161513] line-clamp-3">{agent.reasoning}</p>
+                    {agent.toolCalls[0] && (
+                      <div className="mt-2 rounded border border-[#E5DEC9] bg-white px-2 py-1 font-code text-[10px] text-[#0F766E] truncate">
+                        tool: {agent.toolCalls[0].tool}()
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             </div>
-          </section>
-        )}
+          )}
+
+          {/* Visible Real Interactive Node Graphs: n8n + Make.com + Zapier */}
+          {activeRun ? (
+            <div className="space-y-4">
+              {platformsToShow.map((platform) => (
+                <EngineCanvas
+                  key={`${activeRun.runId}-${platform}`}
+                  graph={activeRun.graphs[platform]}
+                  selectedNodeId={selectedNode?.id || null}
+                  onSelectNode={setSelectedNode}
+                  onDownloadJson={handleDownloadJson}
+                  compact={platformsToShow.length === 1}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-[#D6CEBC] bg-[#FFFDF9] p-12 text-center text-sm text-[#5C574F]">
+              Loading live tri-engine automation graphs...
+            </div>
+          )}
+
+          {/* Live Eval Summary Strip when evaluated */}
+          {evalReport && (
+            <div className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-bold text-[#065F46]">
+                {evalReport.failed === 0 ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4 text-[#C2410C]" />}
+                Benchmark Eval Suite: {evalReport.passed}/{evalReport.total} cases passed ({evalReport.passRate}%)
+              </div>
+              <div className="flex items-center gap-2 font-code text-[11px] text-[#0F766E]">
+                <Cpu className="h-3.5 w-3.5" />
+                <ShieldAlert className="h-3.5 w-3.5" />
+                Prompt Shield + HITL Caps + Self-Heal Verified
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* RIGHT INSPECTOR PANEL */}
+        <NodeInspectorPanel
+          activeRun={activeRun}
+          selectedNode={selectedNode}
+          dlq={dlq}
+          auditLog={auditLog}
+          evalReport={evalReport}
+          mcpOutput={mcpOutput}
+          busyAction={busyAction}
+          onHitlDecide={handleHitlDecide}
+          onDlqReplay={handleDlqReplay}
+          onRunEvals={handleRunEvals}
+          onCallMcp={handleCallMcp}
+        />
       </main>
     </div>
   );

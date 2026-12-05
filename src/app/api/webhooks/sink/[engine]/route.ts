@@ -8,7 +8,7 @@ export async function POST(
   const payload = await req.json().catch(() => ({}));
   return NextResponse.json({
     ok: true,
-    receivedBy: `relayflow-${engine}-webhook-sink`,
+    receivedBy: `nodeweaver-${engine}-webhook-sink`,
     receivedAt: new Date().toISOString(),
     eventId: (payload as Record<string, unknown>).eventId || "unknown",
     action: (payload as Record<string, unknown>).recommendedAction || "dispatched",

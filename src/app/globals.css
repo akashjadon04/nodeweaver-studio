@@ -1,11 +1,46 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
+  --nw-paper: #f6f2ea;
+  --nw-surface: #fffdf9;
+  --nw-ink: #161513;
+  --nw-muted: #5c574f;
+  --nw-border: #ddd4c3;
+  --nw-pine: #0f766e;
+  --nw-amber: #b45309;
+  --nw-terracotta: #c2410c;
 }
 
 body {
-  background-color: #060a12;
-  color: #e2e8f0;
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--nw-paper);
+  color: var(--nw-ink);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  background-image:
+    radial-gradient(#cfc5b2 0.8px, transparent 0.8px),
+    linear-gradient(to right, rgba(221, 212, 195, 0.25) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(221, 212, 195, 0.25) 1px, transparent 1px);
+  background-size: 24px 24px, 96px 96px, 96px 96px;
+}
+
+.font-editorial {
+  font-family: var(--font-serif), Georgia, serif;
+}
+
+.font-code {
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+
+@keyframes nwDashFlow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.nw-flow-edge {
+  stroke-dasharray: 6 6;
+  animation: nwDashFlow 1.15s linear infinite;
 }

@@ -1,64 +1,82 @@
-# RelayFlow AI — Multi-Engine ClientOps & Revenue Recovery Orchestrator
+<div align="center">
 
-> **Architected & Built by [Akash Jadon](https://akashworks.online)** · [GitHub (@akashjadon04)](https://github.com/akashjadon04) · MIT License
+# NodeWeaver Studio
 
-RelayFlow AI is a production-oriented **multi-agent + multi-engine automation platform** built for e-commerce brands and digital agencies. It takes messy inbound webhooks (Shopify order claims, Stripe payment failures, Typeform B2B leads, and Zendesk support tickets), runs a **5-agent safety & policy pipeline**, enforces **Human-in-the-Loop (HITL)** approval before moving money or emailing customers, and compiles & dispatches real schema-validated workflows across **n8n**, **Make.com**, and **Zapier** simultaneously.
+**Visible Tri-Engine AI Automation & Self-Healing Recovery Workbench (`n8n` · `Make.com` · `Zapier`)**
 
----
+[![NodeWeaver Studio CI](https://github.com/akashjadon04/nodeweaver-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/akashjadon04/nodeweaver-studio/actions/workflows/ci.yml)
+[![MIT License](https://img.shields.io/badge/License-MIT-0F766E.svg)](LICENSE)
+[![Built by Akash Jadon](https://img.shields.io/badge/Author-Akash%20Jadon-161513.svg)](https://akashworks.online)
 
-## Plain-English Purpose (For Technical & Non-Technical Stakeholders)
+<br/>
 
-Most agencies glue AI prompts straight to webhooks—meaning a clever customer message can hijack a refund bot, an AI can hallucinate policy promises, or a 503 outage drops orders silently. **RelayFlow AI prevents all three:**
+<img src="assets/hero.svg" alt="NodeWeaver Studio — Multi-Engine Live Pipeline & Self-Healing Architecture" width="100%" />
 
-1. **Stops Prompt Attacks & Masks PII:** The Shield Agent strips customer emails/card digits and blocks jailbreaks (`"ignore previous policy rules"`) before any LLM or automation runs.
-2. **Never Hallucinates Promises:** Every triage conclusion must attach verbatim evidence quotes checked against the incoming event text (`verifyQuotesAgainstSource`).
-3. **Routes by Cost & Spend Cap:** Sends routine classifications to fast economy models (`Llama 3.1 8B`) and high-dollar claims to reasoning-verified tiers while tracking spend limits.
-4. **Holds High-Value Decisions for Humans:** Refunds &ge; **$100.00** pause automatically in the **HITL Approval Queue** until an operator clicks Approve or Reject.
-5. **Executes Across All 3 Platforms:** Compiles valid **`n8n` workflows (`workflows/n8n/*.json`)**, **`Make.com` blueprints (`workflows/make/*.blueprint.json`)**, and **`Zapier` Zap specs (`workflows/zapier/*.zap.json`)**, dispatches webhooks live, captures 503 errors into a **Dead-Letter Queue (DLQ)** for 1-click replay, and exposes a **Scoped MCP Server (`/api/mcp`)** with a tamper-evident **SHA-256 HMAC Audit Log**.
+</div>
 
 ---
 
-## System Architecture
+## Why NodeWeaver Studio?
 
-```mermaid
-flowchart LR
-    A[Incoming Webhook\nShopify / Stripe / Typeform / Zendesk] --> B[1. Shield & PII Redactor]
-    B -->|Threat >= 50| X[Blocked + HMAC Audit]
-    B -->|Clean| C[2. Cost/Model Router]
-    C --> D[3. Grounded Policy & Evidence Agent]
-    D -->|Amount >= $100| H[4. HITL Approval Queue]
-    H -->|Approved| E[5. Multi-Engine Compiler & Dispatcher]
-    D -->|Auto Safe| E
-    E --> N1[n8n Workflow Runner]
-    E --> M1[Make.com Blueprint + Break DLQ]
-    E --> Z1[Zapier Webhook & Filter Runner]
-    E -->|HTTP 503| DLQ[Dead-Letter Queue + 1-Click Replay]
-```
+Real agency & e-commerce client operations span fragmented workflows across **`n8n`**, **`Make.com`**, and **`Zapier`**. When a flash-sale triggers a `429 Rate Limit`, a webhook omits an optional nested field (`$json.customer.phone` throwing `TypeError`), or a hostile ticket attempts prompt injection to trigger an unauthorized `$4,950` refund, static no-code workflows crash silently.
+
+**NodeWeaver Studio** turns black-box webhooks into a **visible, interactive tri-engine control plane** driven by autonomous agents:
+
+1. **Visible Native Node Graphs (`n8n` · `Make.com` · `Zapier`)**: Switch between **All 3 Engines Live** or inspect each native graph individually (`n8n-nodes-base.*` + `errorTrigger`, `Make builtin:BasicRouter` + `BreakDirective`, `Zapier Filter/Code/Paths` + `Autoreplay`).
+2. **4 Visible Working AI Agents**:
+   - **Prompt Shield Agent** —Quarantines HTML comments, system spoofing, and API secret exfiltration before downstream actions fire.
+   - **Ops Architect Agent** — Grounded triage & native tri-engine blueprint synthesis (with optional OpenRouter BYOK LLM or zero-key deterministic engine).
+   - **Self-Healing Repair Agent** — Catches real `TypeError` null-reference expression failures and `429/503` drops, synthesizes null-safe expression patches with diff previews, and replays nodes live.
+   - **HITL Governance Agent** — Enforces hard monetary/policy caps (`>= $100`), pauses execution on the visual canvas with inline **Approve / Adjust / Reject** controls, and signs chained SHA-256 HMAC receipts.
+3. **Real Outbound HTTP Webhook Dispatch + Downloadable Native JSON**: Every workflow fires a genuine `POST /api/webhook-echo` (or your HTTPS endpoint with SSRF protection) and exports valid importable `n8n` JSON, `Make.com` Blueprints, and `Zapier` Zaps.
 
 ---
 
-## Running Locally & Testing
+## Self-Healing Error Recovery & HITL Flow
+
+<img src="assets/recovery.svg" alt="NodeWeaver Studio Self-Healing & HITL Approval Flow" width="100%" />
+
+---
+
+## Architecture & Capabilities Matrix
+
+| Layer | Implementation | Location |
+|---|---|---|
+| **Visible Node Graphs** | Interactive SVG + native platform node canvases (`n8n`, `Make`, `Zapier`) | `src/components/EngineCanvas.tsx` |
+| **Expression Evaluator** | Real sandbox evaluator catching unguarded `.replace()` crashes vs safe optional chaining | `src/lib/engines/expression-eval.ts` |
+| **Tri-Engine Compiler** | Compiles visual graphs & exportable blueprints from scenarios or natural language prompts | `src/lib/engines/tri-engine-compiler.ts` |
+| **Self-Healing Agent** | Generates platform-native fixes (`$json?.phone`, Make `ifempty()`, Zapier `Autoreplay` + backoff) | `src/lib/agents/repair.ts` |
+| **Prompt Shield** | Risk-scored regex + PII masking quarantine prior to node side effects | `src/lib/agents/shield.ts` |
+| **Scoped MCP Server** | JSON-RPC 2.0 (`/api/mcp`) enforcing granular scopes (`read:runs`, `dispatch:automation`, `approve:hitl`) | `src/lib/mcp/server.ts` |
+| **Eval Harness** | 8 automated regression evals runnable via `npm run evals` or UI `/api/evals` | `src/lib/evals/suite.ts` |
+
+---
+
+## Checked-In Native Workflow Artifacts
+
+Generated directly by `npm run export-workflows` into `/workflows/`:
+- **`workflows/n8n/*.json`** — Importable `n8n` workflows with `retryOnFail` and `ErrorTrigger`.
+- **`workflows/make/*.blueprint.json`** — Importable `Make.com` scenarios with `builtin:BasicRouter` & `BreakDirective`.
+- **`workflows/zapier/*.zap.json`** — Structured Zapier triggers, filters, JavaScript code steps & `Autoreplay`.
+
+---
+
+## Quickstart
 
 ```bash
+git clone https://github.com/akashjadon04/nodeweaver-studio.git
+cd nodeweaver-studio
 npm install
-npm run lint     # TypeScript strict check
-npm test         # Vitest unit & multi-engine compiler tests
-npm run evals    # 8/8 security, grounding, HITL, DLQ & MCP evals
-npm run build    # Production Next.js build
-npm run dev      # http://127.0.0.1:3005
+npm run lint
+npm test
+npm run evals
+npm run dev
 ```
 
-### Optional Local Docker Stack (with n8n Engine)
+Open `http://localhost:3005` — no API keys required to test all scenarios, custom prompts, fault injections, self-healing node repairs, HITL approvals, evals, and scoped MCP requests. Optionally add an OpenRouter key under **Optional API Key** in the top studio bar to route triage reasoning live.
 
-```bash
-docker compose up --build
-# App: http://localhost:3005 · n8n UI: http://localhost:5679
-```
+---
 
-### Optional Environment Variables (Zero-Key Ready Out of the Box)
-
-RelayFlow AI runs live out of the box using keyless failover + grounded deterministic verification. Add keys optionally for custom providers or live external webhooks:
-
-- `GROQ_API_KEY` / `OPENROUTER_API_KEY` — external LLM inference
-- `N8N_WEBHOOK_URL` / `MAKE_WEBHOOK_URL` / `ZAPIER_WEBHOOK_URL` — live external automation endpoints
-- `RELAYFLOW_AUDIT_SECRET` — custom HMAC signing key for audit entries
+<p align="center">
+  Built from scratch under MIT License by <a href="https://akashworks.online"><strong>Akash Jadon</strong></a>
+</p>

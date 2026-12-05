@@ -1,0 +1,73 @@
+{
+  "title": "NodeWeaver Zap — Flash-Sale 429 Rate Limit & Oversell Recovery",
+  "status": "on",
+  "settings": {
+    "autoreplay": true,
+    "errorHandler": "Zapier Manager + NodeWeaver Repair"
+  },
+  "steps": [
+    {
+      "step_number": 1,
+      "id": "zap_1",
+      "app": "Webhooks by Zapier",
+      "action": "trigger:webhooks.catch_hook",
+      "title": "Catch Hook (Webhooks)",
+      "input_params": {
+        "eventSource": "shopify.webhooks/orders_create"
+      }
+    },
+    {
+      "step_number": 2,
+      "id": "zap_2",
+      "app": "Filter by Zapier",
+      "action": "filter:zapier.continue_only_if",
+      "title": "Filter by Zapier (Safety)",
+      "input_params": {
+        "condition": "shield.passed == true"
+      }
+    },
+    {
+      "step_number": 3,
+      "id": "zap_3",
+      "app": "Code by Zapier",
+      "action": "action:code_by_zapier.run_javascript",
+      "title": "Code by Zapier (Format)",
+      "input_params": {
+        "code": "(inputData.phone || 'UNLISTED').replace(/[^0-9+]/g, '')"
+      }
+    },
+    {
+      "step_number": 4,
+      "id": "zap_4",
+      "app": "Paths by Zapier",
+      "action": "paths:zapier.branching",
+      "title": "Paths by Zapier (HITL)",
+      "input_params": {
+        "pathA": "AutoFulfill",
+        "pathB": "HumanApprove >= $100"
+      }
+    },
+    {
+      "step_number": 5,
+      "id": "zap_5",
+      "app": "Zapier Action",
+      "action": "action:crm.upsert_and_notify",
+      "title": "HubSpot CRM",
+      "input_params": {
+        "autoreplay": true,
+        "target": "HubSpot CRM"
+      }
+    },
+    {
+      "step_number": 6,
+      "id": "zap_err",
+      "app": "Zapier Manager",
+      "action": "trigger:zapier_manager.zap_error",
+      "title": "Autoreplay + Manager",
+      "input_params": {
+        "notifyChannel": "#ops-errors",
+        "dlqStore": true
+      }
+    }
+  ]
+}

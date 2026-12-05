@@ -1,0 +1,157 @@
+{
+  "name": "NodeWeaver (Flash-Sale 429 Rate Limit & Oversell Recovery) — n8n",
+  "nodes": [
+    {
+      "id": "n8n_1",
+      "name": "Shopify Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        24,
+        36
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "/webhook/flash-sale-429-oversell",
+        "responseMode": "onReceived"
+      },
+      "retryOnFail": false,
+      "maxTries": 1
+    },
+    {
+      "id": "n8n_2",
+      "name": "Shield + Architect AI",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        240,
+        36
+      ],
+      "parameters": {
+        "model": "claude-3-7-sonnet / grounded-policy",
+        "tools": [
+          "shield_scan",
+          "quote_ground"
+        ]
+      },
+      "retryOnFail": false,
+      "maxTries": 1
+    },
+    {
+      "id": "n8n_3",
+      "name": "Normalize Contact",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        456,
+        36
+      ],
+      "parameters": {
+        "keepOnlySet": true,
+        "phoneExpression": "={{ $json.customer?.phone ? String($json.customer.phone).replace(/[^0-9+]/g,'') : 'UNLISTED' }}"
+      },
+      "retryOnFail": false,
+      "maxTries": 1
+    },
+    {
+      "id": "n8n_4",
+      "name": "Policy IF >= $100",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        672,
+        36
+      ],
+      "parameters": {
+        "thresholdUsd": 100,
+        "holdOnExceed": true
+      },
+      "retryOnFail": false,
+      "maxTries": 1
+    },
+    {
+      "id": "n8n_5",
+      "name": "HubSpot CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [
+        888,
+        36
+      ],
+      "parameters": {
+        "method": "POST",
+        "retryOnFail": true,
+        "maxTries": 3,
+        "waitBetweenTries": 1500
+      },
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "id": "n8n_err",
+      "name": "ErrorTrigger -> Self-Heal",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 2,
+      "position": [
+        564,
+        176
+      ],
+      "parameters": {
+        "errorWorkflow": "Self-Heal + DLQ Ledger",
+        "slackAlert": "#automation-ops"
+      },
+      "retryOnFail": false,
+      "maxTries": 1
+    }
+  ],
+  "connections": {
+    "Shopify Webhook": {
+      "main": [
+        [
+          {
+            "node": "Shield + Architect AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shield + Architect AI": {
+      "main": [
+        [
+          {
+            "node": "Normalize Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Contact": {
+      "main": [
+        [
+          {
+            "node": "Policy IF >= $100",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Policy IF >= $100": {
+      "main": [
+        [
+          {
+            "node": "HubSpot CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "Self-Heal + DLQ Ledger"
+  }
+}

@@ -1,8 +1,8 @@
 {
-  "name": "relayflow-automations",
-  "version": "1.0.0",
+  "name": "nodeweaver-studio",
+  "version": "2.0.0",
   "private": true,
-  "description": "RelayFlow AI — Autonomous Agency ClientOps, Order-Exception & Lead-to-Retention Multi-Engine Automation Platform (Real AI Agents + n8n + Make.com + Zapier + Scoped MCP)",
+  "description": "NodeWeaver Studio — Visible Tri-Engine AI Automation & Agentic Recovery Workbench (n8n, Make.com, Zapier) with self-healing nodes, fault isolation, HITL gates, live webhook execution, scoped MCP & evals.",
   "author": "Akash Jadon <https://akashworks.online>",
   "license": "MIT",
   "scripts": {

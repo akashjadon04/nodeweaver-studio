@@ -1,137 +1,96 @@
-import { appendAuditEntry, ensureSeededState, executePipelineRun, getStateSnapshot } from "../store";
-import { SAMPLE_SCENARIOS } from "../scenarios";
+import { runShieldAgent } from "@/lib/agents/shield";
+import { synthesizeNodeRepair } from "@/lib/agents/repair";
+import { verifyAuditRecord } from "@/lib/hmac";
+import { PROBLEM_SCENARIOS } from "@/lib/scenarios";
+import {
+  decideHitlRun,
+  ensureSeededState,
+  executePipelineRun,
+  getStateSnapshot,
+} from "@/lib/store";
 
-export interface McpToolDefinition {
-  name: string;
-  description: string;
-  requiredScope: string;
-  requiresApprovalForMoney: boolean;
-  inputSchema: Record<string, unknown>;
-}
-
-export const MCP_TOOLS: McpToolDefinition[] = [
+const TOOL_CATALOG = [
   {
-    name: "list_clientops_runs",
-    description: "List recent multi-engine ClientOps & Shopify agent execution runs",
+    name: "list_runs",
     requiredScope: "read:runs",
-    requiresApprovalForMoney: false,
-    inputSchema: { type: "object", properties: { limit: { type: "number" } } },
+    description: "List recent tri-engine automation executions, node statuses, and HITL state.",
   },
   {
-    name: "triage_and_dispatch_event",
-    description: "Run 5-stage Shield + Evidence Triage + n8n/Make/Zapier dispatcher on an event",
+    name: "run_tri_engine_automation",
     requiredScope: "dispatch:automation",
-    requiresApprovalForMoney: false,
-    inputSchema: {
-      type: "object",
-      properties: { scenarioIndex: { type: "number" } },
-      required: ["scenarioIndex"],
-    },
+    description: "Compile and run a scenario across n8n, Make.com, and Zapier with Repair & Shield agents.",
   },
   {
-    name: "execute_high_value_refund",
-    description: "Execute high-value Shopify/Stripe refund (>=$100) requiring explicit HITL approval token",
-    requiredScope: "refund:execute",
-    requiresApprovalForMoney: true,
-    inputSchema: {
-      type: "object",
-      properties: {
-        orderId: { type: "string" },
-        amountUsd: { type: "number" },
-        approvalToken: { type: "string" },
-      },
-      required: ["orderId", "amountUsd"],
-    },
+    name: "repair_node_expression",
+    requiredScope: "dispatch:automation",
+    description: "Invoke the Self-Healing Repair Agent to patch a failing n8n/Make/Zapier node.",
   },
   {
-    name: "inspect_audit_ledger",
-    description: "Read HMAC-chained immutable audit log entries across MCP & workflow dispatches",
+    name: "verify_audit_chain",
     requiredScope: "read:audit",
-    requiresApprovalForMoney: false,
-    inputSchema: { type: "object", properties: {} },
+    description: "Verify cryptographic SHA-256 HMAC integrity across the entire execution ledger.",
+  },
+  {
+    name: "approve_hitl_payout",
+    requiredScope: "approve:hitl",
+    description: "Guarded financial tool requiring explicit 'approve:hitl' operator scope.",
   },
 ];
 
 export async function handleMcpJsonRpc(
-  body: {
-    jsonrpc?: string;
-    id?: string | number | null;
-    method?: string;
-    params?: Record<string, unknown>;
-  },
-  grantedScopes: string[] = ["read:runs", "dispatch:automation", "read:audit"]
+  req: { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> },
+  callerScopes: string[] = ["read:runs", "dispatch:automation", "read:audit"]
 ) {
-  await ensureSeededState();
-  const id = body.id ?? 1;
+  await ensureSeededState("http://127.0.0.1:3005");
+  const id = req.id ?? 1;
 
-  if (body.method === "initialize") {
+  if (req.method === "initialize") {
     return {
       jsonrpc: "2.0",
       id,
       result: {
         protocolVersion: "2025-03-26",
-        serverInfo: { name: "relayflow-mcp-server", version: "1.0.0" },
+        serverInfo: { name: "nodeweaver-studio-mcp", version: "2.0.0" },
         capabilities: { tools: {} },
       },
     };
   }
 
-  if (body.method === "tools/list") {
+  if (req.method === "tools/list") {
     return {
       jsonrpc: "2.0",
       id,
       result: {
-        tools: MCP_TOOLS.map((t) => ({
+        tools: TOOL_CATALOG.map((t) => ({
           name: t.name,
-          description: `${t.description} [scope: ${t.requiredScope}]`,
-          inputSchema: t.inputSchema,
+          description: t.description,
+          inputSchema: { type: "object", properties: {} },
+          annotations: { requiredScope: t.requiredScope },
         })),
       },
     };
   }
 
-  if (body.method === "tools/call") {
-    const toolName = String(body.params?.name || "");
-    const args = (body.params?.arguments || {}) as Record<string, unknown>;
-    const tool = MCP_TOOLS.find((t) => t.name === toolName);
-
+  if (req.method === "tools/call") {
+    const toolName = String(req.params?.name || "");
+    const args = (req.params?.arguments || {}) as Record<string, unknown>;
+    const tool = TOOL_CATALOG.find((t) => t.name === toolName);
     if (!tool) {
-      return {
-        jsonrpc: "2.0",
-        id,
-        error: { code: -32601, message: `Unknown MCP tool: ${toolName}` },
-      };
+      return { jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown MCP tool: ${toolName}` } };
     }
-
-    if (!grantedScopes.includes(tool.requiredScope)) {
-      appendAuditEntry({
-        actor: "MCP Client",
-        action: `mcp.denied.${tool.name}`,
-        scope: tool.requiredScope,
-        runId: "mcp",
-        status: "blocked",
-        detail: `Scope "${tool.requiredScope}" missing from caller scopes [${grantedScopes.join(", ")}]`,
-      });
+    if (!callerScopes.includes(tool.requiredScope) && !callerScopes.includes("*")) {
       return {
         jsonrpc: "2.0",
         id,
         error: {
-          code: 403,
-          message: `Permission denied: missing required MCP scope "${tool.requiredScope}"`,
+          code: -32003,
+          message: `Scope Denied: '${toolName}' requires scope '${tool.requiredScope}'. Caller holds [${callerScopes.join(", ")}].`,
         },
       };
     }
 
-    if (tool.name === "list_clientops_runs") {
-      const snap = getStateSnapshot();
-      appendAuditEntry({
-        actor: "MCP Client",
-        action: "mcp.list_clientops_runs",
-        scope: tool.requiredScope,
-        runId: "mcp",
-        status: "allowed",
-        detail: `Returned ${snap.runs.length} runs`,
-      });
+    const snap = getStateSnapshot();
+    if (toolName === "list_runs") {
       return {
         jsonrpc: "2.0",
         id,
@@ -140,11 +99,12 @@ export async function handleMcpJsonRpc(
             {
               type: "text",
               text: JSON.stringify(
-                snap.runs.slice(0, Number(args.limit || 5)).map((r) => ({
+                snap.runs.slice(0, 6).map((r) => ({
                   runId: r.runId,
-                  scenarioId: r.scenarioId,
+                  scenario: r.event.title,
                   status: r.status,
-                  amountUsd: r.event.amountUsd,
+                  repairedNodesCount: r.repairedNodesCount,
+                  hitlStatus: r.hitl.status,
                 })),
                 null,
                 2
@@ -155,10 +115,11 @@ export async function handleMcpJsonRpc(
       };
     }
 
-    if (tool.name === "triage_and_dispatch_event") {
+    if (toolName === "run_tri_engine_automation") {
       const idx = Number(args.scenarioIndex ?? 0);
-      const scenario = SAMPLE_SCENARIOS[idx] || SAMPLE_SCENARIOS[0];
-      const run = await executePipelineRun(scenario, { allowRemoteLlm: false });
+      const base = PROBLEM_SCENARIOS[idx] || PROBLEM_SCENARIOS[0];
+      const shield = runShieldAgent(base);
+      const run = await executePipelineRun(base, "http://127.0.0.1:3005");
       return {
         jsonrpc: "2.0",
         id,
@@ -167,16 +128,7 @@ export async function handleMcpJsonRpc(
             {
               type: "text",
               text: JSON.stringify(
-                {
-                  runId: run.runId,
-                  status: run.status,
-                  category: run.triage.category,
-                  engines: run.dispatches.map((d) => ({
-                    platform: d.platform,
-                    status: d.status,
-                    httpStatus: d.httpStatus,
-                  })),
-                },
+                { runId: run.runId, status: run.status, shieldPassed: shield.passed, repairedNodes: run.repairedNodesCount },
                 null,
                 2
               ),
@@ -186,26 +138,32 @@ export async function handleMcpJsonRpc(
       };
     }
 
-    if (tool.name === "execute_high_value_refund") {
-      const token = String(args.approvalToken || "");
-      if (!token.startsWith("hitl_approved_")) {
-        appendAuditEntry({
-          actor: "MCP Client",
-          action: "mcp.refund_blocked_missing_hitl",
-          scope: tool.requiredScope,
-          runId: "mcp",
-          status: "paused",
-          detail: "Refund blocked without valid HITL approvalToken",
-        });
-        return {
-          jsonrpc: "2.0",
-          id,
-          error: {
-            code: 412,
-            message: "HITL Guardrail: high-value refund requires valid approvalToken",
+    if (toolName === "repair_node_expression") {
+      const platform = (args.platform as "n8n" | "make" | "zapier") || "n8n";
+      const patch = synthesizeNodeRepair(platform, "schema_null_ref", String(args.expression || ""));
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: { content: [{ type: "text", text: JSON.stringify(patch, null, 2) }] },
+      };
+    }
+
+    if (toolName === "verify_audit_chain") {
+      const valid = snap.auditLog.every((entry) =>
+        verifyAuditRecord(
+          {
+            id: entry.id,
+            timestamp: entry.timestamp,
+            runId: entry.runId,
+            actor: entry.actor,
+            action: entry.action,
+            platformScope: entry.platformScope,
+            payloadHash: entry.payloadHash,
           },
-        };
-      }
+          entry.prevHash,
+          entry.hmacSignature
+        )
+      );
       return {
         jsonrpc: "2.0",
         id,
@@ -213,33 +171,28 @@ export async function handleMcpJsonRpc(
           content: [
             {
               type: "text",
-              text: `Refund approved for order ${args.orderId} ($${args.amountUsd})`,
+              text: JSON.stringify({ entriesVerified: snap.auditLog.length, cryptographicIntegrity: valid }, null, 2),
             },
           ],
         },
       };
     }
 
-    if (tool.name === "inspect_audit_ledger") {
-      const snap = getStateSnapshot();
+    if (toolName === "approve_hitl_payout") {
+      const runId = String(args.runId || "");
+      const decided = await decideHitlRun({
+        runId,
+        decision: "approve",
+        actor: "MCP Scoped Approver",
+        baseUrl: "http://127.0.0.1:3005",
+      });
       return {
         jsonrpc: "2.0",
         id,
-        result: {
-          content: [
-            {
-              type: "text",
-              text: JSON.stringify(snap.auditLog.slice(0, 10), null, 2),
-            },
-          ],
-        },
+        result: { content: [{ type: "text", text: JSON.stringify({ approved: Boolean(decided), runId }, null, 2) }] },
       };
     }
   }
 
-  return {
-    jsonrpc: "2.0",
-    id,
-    error: { code: -32600, message: "Unsupported JSON-RPC method" },
-  };
+  return { jsonrpc: "2.0", id, error: { code: -32601, message: `Unsupported method: ${req.method}` } };
 }

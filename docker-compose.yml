@@ -1,11 +1,11 @@
 services:
-  relayflow:
+  nodeweaver:
     build: .
     ports:
       - "3005:3005"
     environment:
-      - N8N_WEBHOOK_URL=http://n8n:5678/webhook/relayflow
-      - RELAYFLOW_AUDIT_SECRET=${RELAYFLOW_AUDIT_SECRET:-relayflow-docker-hmac}
+      - N8N_WEBHOOK_URL=http://n8n:5678/webhook/nodeweaver
+      - NODEWEAVER_AUDIT_SECRET=${NODEWEAVER_AUDIT_SECRET:-nodeweaver-docker-hmac}
     depends_on:
       - n8n
 

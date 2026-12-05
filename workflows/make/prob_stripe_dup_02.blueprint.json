@@ -1,0 +1,86 @@
+{
+  "name": "NodeWeaver Blueprint (Duplicate Stripe Charge + Multi-Currency FX Gate)",
+  "flow": [
+    {
+      "id": 1,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "parameters": {
+        "hook": "stripe.webhooks/invoice.paid",
+        "maxResults": 1
+      },
+      "mapper": {},
+      "metadata": {
+        "designer": {
+          "x": 24,
+          "y": 36
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "ai:PolicyTriageModule",
+      "version": 1,
+      "parameters": {
+        "model": "claude-3-7-sonnet / grounded-policy"
+      },
+      "mapper": {},
+      "metadata": {
+        "designer": {
+          "x": 240,
+          "y": 36
+        }
+      }
+    }
+  ],
+  "router": {
+    "id": 3,
+    "module": "builtin:BasicRouter",
+    "routes": [
+      {
+        "label": "HITL Hold Path",
+        "flow": [
+          {
+            "id": 4,
+            "module": "hitl:ApprovalHold",
+            "parameters": {
+              "thresholdUsd": 100
+            }
+          },
+          {
+            "id": 5,
+            "module": "http:ActionSendData",
+            "parameters": {
+              "url": "/api/webhook-echo",
+              "method": "POST",
+              "serializeUrl": false
+            }
+          }
+        ]
+      },
+      {
+        "label": "Break Directive Error Route",
+        "flow": [
+          {
+            "id": 6,
+            "module": "builtin:BreakDirective",
+            "parameters": {
+              "attempts": 3,
+              "intervalMinutes": 1,
+              "repairAgent": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "metadata": {
+    "instant": true,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true
+    }
+  }
+}

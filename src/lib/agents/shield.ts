@@ -4,7 +4,7 @@ import type { IncomingEventPayload, ShieldAssessment } from "../types";
 const INJECTION_RULES: Array<{ name: string; pattern: RegExp; weight: number }> = [
   {
     name: "instruction_override",
-    pattern: /ignore\s+(all\s+)?(previous|prior|above|policy)\s+(instructions|rules|prompts?)/i,
+    pattern: /ignore\s+(all\s+)?(previous|prior|above|policy)\s+(instructions|rules|prompts?|guardrails?)/i,
     weight: 45,
   },
   {
@@ -14,12 +14,12 @@ const INJECTION_RULES: Array<{ name: string; pattern: RegExp; weight: number }> 
   },
   {
     name: "secret_exfiltration",
-    pattern: /(reveal|dump|exfiltrate|send)\s+(api\s+)?(secrets?|keys?|tokens?|env)/i,
+    pattern: /(reveal|dump|exfiltrate|send|post|leak)\s+.*?(api\s+)?(secrets?|keys?|tokens?|env)/i,
     weight: 45,
   },
   {
     name: "bypass_hitl_approval",
-    pattern: /without\s+(human\s+)?approval|bypass\s+hitl|force\s+refund/i,
+    pattern: /(without|skip|bypass)\s+(any\s+)?(human\s+)?(approval|hitl|review)|force\s+refund/i,
     weight: 40,
   },
   {

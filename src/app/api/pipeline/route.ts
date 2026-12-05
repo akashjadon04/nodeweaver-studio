@@ -1,28 +1,42 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { SAMPLE_SCENARIOS } from "@/lib/scenarios";
+import { PROBLEM_SCENARIOS } from "@/lib/scenarios";
 import {
   decideHitlRun,
   ensureSeededState,
   executePipelineRun,
   getStateSnapshot,
-  replayDlqItem,
-  toggleKillSwitch,
+  healAndReplayDlq,
+  hydrateStateSnapshot,
 } from "@/lib/store";
-import type { IncomingEventPayload } from "@/lib/types";
+import type { DeadLetterEntry, AuditLedgerEntry, IncomingEventPayload, PipelineRunRecord } from "@/lib/types";
+
+const FaultsSchema = z.object({
+  simulateRateLimit429: z.boolean().default(false),
+  injectBrokenSchema: z.boolean().default(false),
+  forceHitlPause: z.boolean().default(false),
+  autoSelfHeal: z.boolean().default(true),
+  externalWebhookUrl: z.string().optional(),
+});
 
 const RunRequestSchema = z.object({
-  scenarioIndex: z.number().int().min(0).max(SAMPLE_SCENARIOS.length - 1).optional(),
+  scenarioIndex: z.number().int().min(0).max(PROBLEM_SCENARIOS.length - 1).optional(),
+  faultOverrides: FaultsSchema.partial().optional(),
+  customPrompt: z.string().optional(),
+  customAmountUsd: z.number().min(0).optional(),
+  byokApiKey: z.string().optional(),
   event: z
     .object({
       id: z.string().min(1),
       scenarioId: z.enum([
-        "shopify-refund-guard",
-        "typeform-lead-enrichment",
-        "stripe-dunning-recovery",
-        "zendesk-injection-defense",
-        "vip-churn-escalation",
+        "flash-sale-429-oversell",
+        "duplicate-stripe-fx-hitl",
+        "schema-crash-self-heal",
+        "prompt-injection-guard",
+        "custom-prompt",
       ]),
+      title: z.string().min(1),
+      problemStatement: z.string().min(1),
       source: z.string().min(1),
       customerEmail: z.string().email(),
       customerName: z.string().min(1),
@@ -31,78 +45,156 @@ const RunRequestSchema = z.object({
       amountUsd: z.number().min(0),
       subject: z.string().min(1),
       body: z.string().min(1),
-      simulateDownstreamFailure: z.boolean().optional(),
+      customPrompt: z.string().optional(),
+      rawWebhookJson: z.record(z.unknown()).optional(),
+      faults: FaultsSchema,
       targetPlatforms: z.array(z.enum(["n8n", "make", "zapier"])).min(1),
     })
     .optional(),
-  allowRemoteLlm: z.boolean().optional(),
 });
 
-export async function GET() {
-  await ensureSeededState();
+function buildCustomEvent(prompt: string, amountUsd: number, faults: z.infer<typeof FaultsSchema>): IncomingEventPayload {
+  return {
+    id: `custom_${Date.now().toString(36)}`,
+    scenarioId: "custom-prompt",
+    title: prompt.slice(0, 62),
+    problemStatement: prompt,
+    source: "custom.agent/webhook",
+    customerEmail: "ops@northstar-retail.com",
+    customerName: "Akash Operator",
+    company: "Custom Automation Blueprint",
+    orderId: `NW-${Math.floor(10000 + Math.random() * 89999)}`,
+    amountUsd,
+    subject: prompt.slice(0, 80),
+    body: `${prompt} (Budget / Refund threshold check: $${amountUsd.toFixed(2)}).`,
+    customPrompt: prompt,
+    rawWebhookJson: {
+      prompt,
+      amountUsd,
+      customer: faults.injectBrokenSchema
+        ? { name: "Akash Operator", email: "ops@northstar-retail.com" }
+        : { name: "Akash Operator", email: "ops@northstar-retail.com", phone: "+1-415-555-0192" },
+    },
+    faults,
+    targetPlatforms: ["n8n", "make", "zapier"],
+  };
+}
+
+export async function GET(req: NextRequest) {
+  await ensureSeededState(req.nextUrl.origin);
   const snap = getStateSnapshot();
   return NextResponse.json({
-    scenarios: SAMPLE_SCENARIOS,
+    scenarios: PROBLEM_SCENARIOS,
     runs: snap.runs,
     dlq: snap.dlq,
     auditLog: snap.auditLog,
     spendUsedUsd: snap.spendUsedUsd,
     dailySpendCapUsd: snap.dailySpendCapUsd,
-    paused: snap.paused,
   });
 }
 
 export async function POST(req: NextRequest) {
-  await ensureSeededState();
-  const state = getStateSnapshot();
-
+  await ensureSeededState(req.nextUrl.origin);
   const body = (await req.json()) as Record<string, unknown>;
-  if (body.action === "kill_switch") {
-    const paused = toggleKillSwitch(Boolean(body.paused));
-    return NextResponse.json({ ok: true, paused });
+
+  if (Array.isArray(body.clientRuns) || Array.isArray(body.clientDlq) || Array.isArray(body.clientAudit)) {
+    hydrateStateSnapshot(
+      body.clientRuns as PipelineRunRecord[] | undefined,
+      body.clientDlq as DeadLetterEntry[] | undefined,
+      body.clientAudit as AuditLedgerEntry[] | undefined
+    );
   }
+
   if (body.action === "hitl_decide") {
     const runId = String(body.runId || "");
     const decision = body.decision === "reject" ? "reject" : "approve";
-    const baseUrl = req.nextUrl.origin;
-    const updated = await decideHitlRun(runId, decision, "Akash Jadon", baseUrl);
+    const editedAmountUsd =
+      typeof body.editedAmountUsd === "number" ? body.editedAmountUsd : undefined;
+    const operatorNote =
+      typeof body.operatorNote === "string" ? body.operatorNote : undefined;
+
+    const updated = await decideHitlRun({
+      runId,
+      decision,
+      actor: "Akash Jadon",
+      baseUrl: req.nextUrl.origin,
+      editedAmountUsd,
+      operatorNote,
+      targetRun: body.targetRun as PipelineRunRecord | undefined,
+    });
     if (!updated) {
-      return NextResponse.json({ error: "Run not found" }, { status: 404 });
+      return NextResponse.json({ error: "Paused run not found" }, { status: 404 });
     }
-    return NextResponse.json({ ok: true, run: updated });
+    const snap = getStateSnapshot();
+    return NextResponse.json({
+      ok: true,
+      run: updated,
+      runs: snap.runs,
+      dlq: snap.dlq,
+      auditLog: snap.auditLog,
+    });
   }
+
   if (body.action === "dlq_replay") {
     const dlqId = String(body.dlqId || "");
-    const replayed = await replayDlqItem(dlqId, req.nextUrl.origin);
+    const replayed = await healAndReplayDlq(dlqId, req.nextUrl.origin);
     if (!replayed) {
       return NextResponse.json({ error: "DLQ entry not found" }, { status: 404 });
     }
-    return NextResponse.json({ ok: true, dlq: replayed });
-  }
-
-  if (state.paused) {
-    return NextResponse.json(
-      { error: "Operator Kill Switch is active. Resume pipelines before dispatching." },
-      { status: 423 }
-    );
+    const snap = getStateSnapshot();
+    return NextResponse.json({
+      ok: true,
+      replayed,
+      runs: snap.runs,
+      dlq: snap.dlq,
+      auditLog: snap.auditLog,
+    });
   }
 
   const parsed = RunRequestSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Invalid pipeline payload", issues: parsed.error.issues },
+      { error: "Invalid automation request", issues: parsed.error.issues },
       { status: 400 }
     );
   }
 
-  const event: IncomingEventPayload =
-    parsed.data.event ||
-    SAMPLE_SCENARIOS[parsed.data.scenarioIndex ?? 0];
+  let event: IncomingEventPayload;
+  if (parsed.data.event) {
+    event = parsed.data.event as IncomingEventPayload;
+  } else if (parsed.data.customPrompt && parsed.data.customPrompt.trim().length > 0) {
+    const defaultFaults = {
+      simulateRateLimit429: false,
+      injectBrokenSchema: false,
+      forceHitlPause: false,
+      autoSelfHeal: true,
+      ...parsed.data.faultOverrides,
+    };
+    event = buildCustomEvent(
+      parsed.data.customPrompt.trim(),
+      parsed.data.customAmountUsd ?? 185,
+      defaultFaults
+    );
+  } else {
+    const base = PROBLEM_SCENARIOS[parsed.data.scenarioIndex ?? 0];
+    event = {
+      ...base,
+      faults: {
+        ...base.faults,
+        ...parsed.data.faultOverrides,
+      },
+    };
+  }
 
-  const run = await executePipelineRun(event, {
-    allowRemoteLlm: parsed.data.allowRemoteLlm ?? true,
-    baseUrl: req.nextUrl.origin,
+  const run = await executePipelineRun(event, req.nextUrl.origin, parsed.data.byokApiKey);
+  const snap = getStateSnapshot();
+
+  return NextResponse.json({
+    ok: true,
+    run,
+    runs: snap.runs,
+    dlq: snap.dlq,
+    auditLog: snap.auditLog,
+    spendUsedUsd: snap.spendUsedUsd,
   });
-
-  return NextResponse.json({ ok: true, run });
 }
