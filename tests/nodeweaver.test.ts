@@ -35,6 +35,13 @@ describe("NodeWeaver Studio — Tri-Engine Agents, Repair & Governance", () => {
     expect(fixedEval.ok).toBe(true);
     expect(fixedEval.value).toBe("UNLISTED");
 
+    const zapPatch = synthesizeNodeRepair("zapier", "schema_null_ref");
+    const zapEval = evaluatePlatformExpression(zapPatch.after, {
+      customer: { name: "Elena Vargas" },
+    });
+    expect(zapEval.ok).toBe(true);
+    expect(zapEval.value).toBe("UNLISTED");
+
     const runResult = await runAutonomousAgentsAndEngines({
       runId: "test_heal",
       event: PROBLEM_SCENARIOS[2],

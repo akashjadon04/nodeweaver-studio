@@ -33,7 +33,7 @@
       "action": "action:code_by_zapier.run_javascript",
       "title": "Code by Zapier (Format)",
       "input_params": {
-        "code": "(inputData.phone || 'UNLISTED').replace(/[^0-9+]/g, '')"
+        "code": "inputData.phone ? String(inputData.phone).replace(/[^0-9+]/g, '') : 'UNLISTED'"
       }
     },
     {

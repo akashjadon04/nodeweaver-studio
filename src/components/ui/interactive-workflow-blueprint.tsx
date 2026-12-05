@@ -179,8 +179,7 @@ function InitialViewport({ width }: { width: number }) {
     const frame = requestAnimationFrame(() => {
       nextFrame = requestAnimationFrame(() => {
         previousWidth.current = width;
-        if (width < 600) void flow.setViewport({ x: 24, y: 20, zoom: 0.9 });
-        else void flow.fitView({ padding: 0.12, maxZoom: 1 });
+        void flow.fitView({ padding: width < 600 ? 0.18 : 0.14, maxZoom: width < 600 ? 0.92 : 1 });
       });
     });
     return () => {

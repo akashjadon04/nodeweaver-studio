@@ -728,17 +728,20 @@ export async function runAutonomousAgentsAndEngines(params: {
     }));
   }
 
-  if (repairToolCalls.length > 0 || event.faults.injectBrokenSchema || event.faults.simulateRateLimit429) {
+  if (repairToolCalls.length > 0 || event.faults.injectBrokenSchema || event.faults.simulateRateLimit429 || failedNodesForDlq.length > 0) {
+    const hasUnhandledFailures = failedNodesForDlq.some((f) => !f.repairedByAgent);
     agents.push({
       agentId: "repair",
       agentName: "Self-Healing Repair Agent",
       roleTitle: "Live Node Patch & Replay",
-      status: repairedNodesCount > 0 ? "repaired" : "passed",
+      status: repairedNodesCount > 0 ? "repaired" : hasUnhandledFailures ? "blocked" : "passed",
       durationMs: 11,
       reasoning:
         repairedNodesCount > 0
           ? `Caught ${repairedNodesCount} runtime fault(s) across automation graphs, synthesized safe expressions / Warehouse B 429 failover patches, and replayed cleanly.`
-          : "All expression transforms and HTTP nodes passed cleanly without requiring repair patches.",
+          : hasUnhandledFailures
+            ? `Captured ${failedNodesForDlq.length} unhandled failure(s) into Dead Letter Queue (Auto-Heal paused). Open DLQ tab to self-heal & replay cleanly.`
+            : "All expression transforms and HTTP nodes passed cleanly without requiring repair patches.",
       toolCalls:
         repairToolCalls.length > 0
           ? repairToolCalls

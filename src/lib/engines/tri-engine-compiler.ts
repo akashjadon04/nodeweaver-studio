@@ -24,8 +24,11 @@ function inferTemplateParams(event: IncomingEventPayload): BlueprintTemplatePara
   else if (text.includes("zendesk") || text.includes("ticket")) sourceLabel = "Zendesk Ticket";
 
   let targetAppLabel = "HubSpot CRM";
-  let secondaryAppLabel = "ShipBob 3PL";
-  if (text.includes("clearbit") && text.includes("slack")) {
+  let secondaryAppLabel = "Slack #ops-alerts";
+  if (text.includes("hubspot") && text.includes("slack")) {
+    targetAppLabel = "HubSpot CRM";
+    secondaryAppLabel = "Slack #ops-alerts";
+  } else if (text.includes("clearbit") && text.includes("slack")) {
     targetAppLabel = "Slack #sales-alerts";
     secondaryAppLabel = "Clearbit Enrich";
   } else if (text.includes("stripe") || text.includes("refund")) {
@@ -319,7 +322,7 @@ export function compileTriEngineBlueprints(
   // ── 3. Zapier Native Graph ──
   const zapExpr = params.brokenExpression
     ? "inputData.phone.replace(/[^0-9+]/g, '')"
-    : "(inputData.phone || 'UNLISTED').replace(/[^0-9+]/g, '')";
+    : "inputData.phone ? String(inputData.phone).replace(/[^0-9+]/g, '') : 'UNLISTED'";
 
   const zapNodes: VisualNodeSpec[] = [
     {

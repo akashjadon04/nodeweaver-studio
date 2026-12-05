@@ -39,7 +39,7 @@ export function synthesizeNodeRepair(
     return {
       platform,
       before: originalExpr || "inputData.phone.replace(/[^0-9+]/g, '')",
-      after: "(inputData.phone || 'UNLISTED').replace(/[^0-9+]/g, '')",
+      after: "inputData.phone ? String(inputData.phone).replace(/[^0-9+]/g, '') : 'UNLISTED'",
       reason: "Added safe default coercion in Code by Zapier step before action dispatch.",
       patchConfig: { autoreplay: true },
     };

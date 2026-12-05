@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Activity,
   CheckCircle2,
@@ -37,6 +37,17 @@ interface NodeInspectorPanelProps {
   onCallMcp: (tool: string, scoped: boolean) => Promise<void>;
 }
 
+function defaultNoteForRun(run: PipelineRunRecord | null): string {
+  if (!run) return "Reviewed policy thresholds & approved downstream execution.";
+  if (run.event.scenarioId === "duplicate-stripe-fx-hitl") {
+    return "Verified duplicate invoice idempotency check & settlement amount.";
+  }
+  if (!run.shield.passed) {
+    return "Completed security quarantine review prior to manual release.";
+  }
+  return `Verified policy cap ($${run.hitl.amountUsd.toFixed(2)}) & order execution payload.`;
+}
+
 export function NodeInspectorPanel({
   activeRun,
   selectedNode,
@@ -52,9 +63,14 @@ export function NodeInspectorPanel({
 }: NodeInspectorPanelProps) {
   const [tab, setTab] = useState<"node" | "hitl" | "dlq" | "mcp_evals">("node");
   const [editedAmount, setEditedAmount] = useState<string>("");
-  const [operatorNote, setOperatorNote] = useState<string>("Verified carrier damage photo & invoice delta.");
+  const [operatorNote, setOperatorNote] = useState<string>(() => defaultNoteForRun(activeRun));
   const [verifyResult, setVerifyResult] = useState<Record<string, { valid: boolean; recomputedHmac: string; verifiedAt: string }>>({});
   const [verifyingNodeId, setVerifyingNodeId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setOperatorNote(defaultNoteForRun(activeRun));
+    setEditedAmount("");
+  }, [activeRun?.runId]);
 
   const handleVerifyProof = async (node: VisualNodeSpec) => {
     if (!node.proof) return;
@@ -159,9 +175,15 @@ export function NodeInspectorPanel({
                       Self-Healing Agent Patch Applied
                     </div>
                     <p className="text-xs text-[#115E59]">{selectedNode.patchDiff.reason}</p>
-                    <div className="font-code text-[10.5px] rounded bg-white/90 border border-[#CCFBF1] p-2 space-y-1">
-                      <div className="text-[#C2410C] break-all">- {selectedNode.patchDiff.before}</div>
-                      <div className="text-[#0F766E] break-all">+ {selectedNode.patchDiff.after}</div>
+                    <div className="font-code text-[10.5px] rounded bg-white/90 border border-[#CCFBF1] p-2 space-y-1.5">
+                      <div className="text-[#C2410C] break-all">
+                        <span className="font-bold uppercase mr-1">Before:</span>
+                        - {selectedNode.patchDiff.before}
+                      </div>
+                      <div className="text-[#0F766E] break-all">
+                        <span className="font-bold uppercase mr-1">After:</span>
+                        + {selectedNode.patchDiff.after}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -214,7 +236,7 @@ export function NodeInspectorPanel({
                         <div className="font-code text-[9.5px] uppercase text-[#5C574F]">
                           Reproduce via Terminal curl
                         </div>
-                        <pre className="overflow-x-auto rounded bg-[#161513] p-2 font-code text-[9.5px] text-[#E7E2D8]">
+                        <pre className="whitespace-pre-wrap break-all rounded bg-[#161513] p-2 font-code text-[9.5px] text-[#E7E2D8]">
                           {selectedNode.proof.reproduceCurl}
                         </pre>
                       </div>

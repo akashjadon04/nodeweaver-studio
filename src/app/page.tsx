@@ -56,6 +56,7 @@ export default function NodeWeaverStudioPage() {
     "Route incoming HubSpot enterprise demo requests ($85 SLA check), enrich company domain via Clearbit, sync Slack #sales-alerts, and run n8n/Make/Zapier node verification."
   );
   const [customAmountUsd, setCustomAmountUsd] = useState<number>(85);
+  const [byokProvider, setByokProvider] = useState<"builtin" | "openrouter_gpt4o" | "openrouter_sonnet">("builtin");
   const [byokKey, setByokKey] = useState<string>("");
   const [showKeyBox, setShowKeyBox] = useState<boolean>(false);
 
@@ -205,11 +206,15 @@ export default function NodeWeaverStudioPage() {
       setSelectedRunId(data.run.runId);
       setSelectedNode(data.run.graphs.n8n.nodes[3] || data.run.graphs.n8n.nodes[0]);
       showToast(
-        data.run.status === "pending_approval"
-          ? "Paused at Human Intervention Gate (>= $100 threshold)"
-          : data.run.repairedNodesCount > 0
-            ? `Self-Healing Agent repaired ${data.run.repairedNodesCount} nodes cleanly!`
-            : "Executed n8n + Make.com + Zapier cleanly!"
+        data.run.status === "blocked_by_shield"
+          ? "Prompt Shield quarantined malicious payload — payout halted!"
+          : data.run.status === "dlq_captured"
+            ? "Runtime fault captured into Dead Letter Queue for manual replay"
+            : data.run.status === "pending_approval"
+              ? "Paused at Human Intervention Gate (>= $100 threshold)"
+              : data.run.repairedNodesCount > 0
+                ? `Self-Healing Agent repaired ${data.run.repairedNodesCount} nodes cleanly!`
+                : "Executed n8n + Make.com + Zapier cleanly!"
       );
     } finally {
       setBusyAction(null);
@@ -450,17 +455,25 @@ export default function NodeWeaverStudioPage() {
         {showKeyBox && (
           <div className="border-t border-[#E8E0D1] bg-[#FAF7F0] px-4 py-2.5 sm:px-6">
             <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-3 text-xs">
-              <span className="font-semibold text-[#161513]">OpenRouter BYOK Key (optional):</span>
+              <label className="font-semibold text-[#161513]">Provider:</label>
+              <select
+                aria-label="BYOK LLM Provider"
+                value={byokProvider}
+                onChange={(e) => setByokProvider(e.target.value as typeof byokProvider)}
+                className="rounded-lg border border-[#D4CAB7] bg-white px-2.5 py-1 text-xs font-medium text-[#161513]"
+              >
+                <option value="builtin">NodeWeaver Policy Grounder (Built-in)</option>
+                <option value="openrouter_gpt4o">OpenRouter · GPT-4o Mini (BYOK)</option>
+                <option value="openrouter_sonnet">OpenRouter · Claude 3.7 Sonnet (BYOK)</option>
+              </select>
+              <span className="font-semibold text-[#161513]">API Key (optional):</span>
               <input
                 type="password"
                 value={byokKey}
                 onChange={(e) => setByokKey(e.target.value)}
                 placeholder="sk-or-v1-... (leave blank for deterministic grounded policy mode)"
-                className="min-w-[280px] flex-1 max-w-md rounded-lg border border-[#D4CAB7] bg-white px-3 py-1 font-code text-xs text-[#161513]"
+                className="min-w-[260px] flex-1 max-w-md rounded-lg border border-[#D4CAB7] bg-white px-3 py-1 font-code text-xs text-[#161513]"
               />
-              <span className="text-[#5C574F]">
-                When provided, Ops Architect calls OpenRouter live before compiling node payloads.
-              </span>
             </div>
           </div>
         )}
@@ -488,7 +501,16 @@ export default function NodeWeaverStudioPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setInputMode("custom")}
+                  onClick={() => {
+                    setInputMode("custom");
+                    setFaults((prev) => ({
+                      simulateRateLimit429: false,
+                      injectBrokenSchema: false,
+                      forceHitlPause: false,
+                      autoSelfHeal: true,
+                      externalWebhookUrl: prev.externalWebhookUrl || "",
+                    }));
+                  }}
                   className={`rounded px-2 py-0.5 cursor-pointer ${
                     inputMode === "custom" ? "bg-[#161513] text-white" : "text-[#5C574F]"
                   }`}
@@ -535,7 +557,14 @@ export default function NodeWeaverStudioPage() {
                 <textarea
                   rows={4}
                   value={customPrompt}
-                  onChange={(e) => setCustomPrompt(e.target.value)}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setCustomPrompt(nextVal);
+                    const dollarMatch = nextVal.match(/\$([0-9]+(?:\.[0-9]{1,2})?)/);
+                    if (dollarMatch) {
+                      setCustomAmountUsd(Number(dollarMatch[1]));
+                    }
+                  }}
                   className="w-full rounded-lg border border-[#D4CAB7] bg-white p-2.5 text-xs text-[#161513] focus:border-[#161513] focus:outline-none"
                 />
                 <div>
@@ -618,7 +647,7 @@ export default function NodeWeaverStudioPage() {
               {busyAction === "run"
                 ? "Running Agents + 3 Engines..."
                 : inputMode === "custom"
-                  ? "Synthesize & Execute Across All 3"
+                  ? "Synthesize & Run All 3"
                   : "Execute Agents & Visible Nodes"}
             </button>
           </div>
@@ -754,7 +783,7 @@ export default function NodeWeaverStudioPage() {
                     <div className="font-code text-[10px] text-[#5C574F] mt-0.5">{agent.roleTitle}</div>
                     <p className="mt-1.5 text-[11px] text-[#161513] line-clamp-3">{agent.reasoning}</p>
                     {agent.toolCalls[0] && (
-                      <div className="mt-2 rounded border border-[#E5DEC9] bg-white px-2 py-1 font-code text-[10px] leading-tight text-[#0F766E] break-all">
+                      <div className="mt-2 rounded border border-[#E5DEC9] bg-white px-2 py-1 font-code text-[10px] leading-tight text-[#0F766E] overflow-x-auto whitespace-nowrap">
                         {agent.toolCalls[0].tool}()
                       </div>
                     )}

@@ -54,11 +54,20 @@ const RunRequestSchema = z.object({
     .optional(),
 });
 
+function cleanWordSlice(text: string, maxLen: number): string {
+  const normalized = text.trim().replace(/\s+/g, " ");
+  if (normalized.length <= maxLen) return normalized;
+  const sliced = normalized.slice(0, maxLen);
+  const lastSpace = sliced.lastIndexOf(" ");
+  return (lastSpace > 20 ? sliced.slice(0, lastSpace) : sliced).trim();
+}
+
 function buildCustomEvent(prompt: string, amountUsd: number, faults: z.infer<typeof FaultsSchema>): IncomingEventPayload {
+  const cleanTitle = cleanWordSlice(prompt, 72);
   return {
     id: `custom_${Date.now().toString(36)}`,
     scenarioId: "custom-prompt",
-    title: prompt.slice(0, 62),
+    title: cleanTitle,
     problemStatement: prompt,
     source: "custom.agent/webhook",
     customerEmail: "ops@northstar-retail.com",
@@ -66,8 +75,8 @@ function buildCustomEvent(prompt: string, amountUsd: number, faults: z.infer<typ
     company: "Custom Automation Blueprint",
     orderId: `NW-${Math.floor(10000 + Math.random() * 89999)}`,
     amountUsd,
-    subject: prompt.slice(0, 80),
-    body: `${prompt} (Budget / Refund threshold check: $${amountUsd.toFixed(2)}).`,
+    subject: cleanWordSlice(prompt, 84),
+    body: `${prompt} (Policy threshold check: $${amountUsd.toFixed(2)}).`,
     customPrompt: prompt,
     rawWebhookJson: {
       prompt,
