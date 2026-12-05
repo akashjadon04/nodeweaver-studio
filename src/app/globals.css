@@ -10,12 +10,15 @@
   --nw-pine: #0f766e;
   --nw-amber: #b45309;
   --nw-terracotta: #c2410c;
+  --font-sans: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 body {
   background-color: var(--nw-paper);
   color: var(--nw-ink);
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-sans);
   background-image:
     radial-gradient(#cfc5b2 0.8px, transparent 0.8px),
     linear-gradient(to right, rgba(221, 212, 195, 0.25) 1px, transparent 1px),
@@ -24,11 +27,11 @@ body {
 }
 
 .font-editorial {
-  font-family: var(--font-serif), Georgia, serif;
+  font-family: var(--font-serif);
 }
 
 .font-code {
-  font-family: var(--font-mono), ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 
 @keyframes nwDashFlow {
