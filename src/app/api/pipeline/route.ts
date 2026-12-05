@@ -29,6 +29,7 @@ const RunRequestSchema = z.object({
     .object({
       id: z.string().min(1),
       scenarioId: z.enum([
+        "vip-order-intake",
         "flash-sale-429-oversell",
         "duplicate-stripe-fx-hitl",
         "schema-crash-self-heal",

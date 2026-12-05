@@ -82,6 +82,8 @@ describe("NodeWeaver Studio — Tri-Engine Agents, Repair & Governance", () => {
       baseUrl: "http://127.0.0.1:3005",
     });
     expect(cleanRun.hitl.status).toBe("not_needed");
+    expect(cleanRun.triage.category).toBe("autonomous_order_sync");
+    expect(cleanRun.triage.summary).not.toContain("429 throttle");
     expect(cleanRun.failedNodesForDlq).toHaveLength(0);
     for (const p of ["n8n", "make", "zapier"] as const) {
       const g = cleanRun.graphs[p];

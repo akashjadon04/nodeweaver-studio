@@ -322,23 +322,31 @@ export async function runAutonomousAgentsAndEngines(params: {
 
   const quotes = extractEvidence(event.body, event.amountUsd, event.orderId);
   const fallbackSummary =
-    event.scenarioId === "flash-sale-429-oversell"
-      ? `Diagnosed 429 throttle at Warehouse A; routed fulfillment to Warehouse B stock and queued $${event.amountUsd.toFixed(2)} SLA credit.`
-      : event.scenarioId === "duplicate-stripe-fx-hitl"
-        ? `Caught duplicate Stripe invoice settlement ($${event.amountUsd.toFixed(2)}); blocked double NetSuite posting and held refund for operator review.`
-        : event.scenarioId === "schema-crash-self-heal"
-          ? "Evaluated node expression against incoming Typeform payload cleanly and verified HubSpot CRM upsert schema."
-          : `Synthesized multi-engine orchestration across n8n, Make.com & Zapier for "${event.title}".`;
+    event.faults.simulateRateLimit429 || event.scenarioId === "flash-sale-429-oversell"
+      ? event.faults.autoSelfHeal
+        ? `Diagnosed 429 throttle at Warehouse A; routed fulfillment to Warehouse B stock and queued $${event.amountUsd.toFixed(2)} SLA credit.`
+        : `Detected HTTP 429 throttle at Warehouse A for ${event.orderId || "order"}; captured payload into Dead Letter Queue pending manual replay.`
+      : event.scenarioId === "vip-order-intake" && !event.faults.injectBrokenSchema && !event.faults.forceHitlPause
+        ? `Verified Shopify wholesale order ${event.orderId || ""} ($${event.amountUsd.toFixed(2)} < $${HITL_AMOUNT_THRESHOLD_USD} autonomous cap); synced HubSpot CRM deal and dispatched Slack #ops notice.`
+        : event.scenarioId === "duplicate-stripe-fx-hitl"
+          ? `Caught duplicate Stripe invoice settlement ($${event.amountUsd.toFixed(2)}); blocked double NetSuite posting and held refund for operator review.`
+          : event.scenarioId === "schema-crash-self-heal" || event.faults.injectBrokenSchema
+            ? event.faults.autoSelfHeal
+              ? "Caught null customer.phone TypeError in sandbox, patched null-safe expression across n8n/Make/Zapier, and verified HubSpot CRM upsert."
+              : "Detected missing customer.phone schema fault; paused downstream node and queued failing payload in Dead Letter Queue."
+            : `Synthesized multi-engine orchestration across n8n, Make.com & Zapier for "${event.title}".`;
 
   const triage: PolicyTriageDecision = {
     category:
-      event.scenarioId === "flash-sale-429-oversell"
+      event.faults.simulateRateLimit429 || event.scenarioId === "flash-sale-429-oversell"
         ? "rate_limit_recovery"
-        : event.scenarioId === "schema-crash-self-heal"
+        : event.scenarioId === "schema-crash-self-heal" || event.faults.injectBrokenSchema
           ? "schema_self_healed"
           : needsHitl
             ? "high_value_approval"
-            : "custom_orchestration",
+            : event.scenarioId === "vip-order-intake"
+              ? "autonomous_order_sync"
+              : "custom_orchestration",
     severity: needsHitl ? "high" : "medium",
     recommendedAction: needsHitl
       ? `Pause before financial side effect ($${event.amountUsd.toFixed(2)} >= $${HITL_AMOUNT_THRESHOLD_USD}); require Human Intervention.`

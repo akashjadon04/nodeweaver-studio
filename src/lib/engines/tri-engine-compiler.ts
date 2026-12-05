@@ -445,7 +445,10 @@ export function compileTriEngineBlueprints(
     n8n: {
       platform: "n8n",
       workflowName: `n8n · ${event.title}`,
-      triggerDescription: `POST /webhook/${event.scenarioId} -> ErrorTrigger`,
+      triggerDescription:
+        event.faults.simulateRateLimit429 || event.faults.injectBrokenSchema
+          ? `POST /webhook/${event.scenarioId} -> ErrorTrigger`
+          : `POST /webhook/${event.scenarioId} -> Verified`,
       schemaValid: true,
       nodes: n8nNodes,
       edges: n8nEdges,

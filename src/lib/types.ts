@@ -1,6 +1,7 @@
 export type AutomationPlatform = "n8n" | "make" | "zapier";
 
 export type ScenarioId =
+  | "vip-order-intake"
   | "flash-sale-429-oversell"
   | "duplicate-stripe-fx-hitl"
   | "schema-crash-self-heal"
@@ -158,6 +159,7 @@ export interface EvidenceQuote {
 
 export interface PolicyTriageDecision {
   category:
+    | "autonomous_order_sync"
     | "rate_limit_recovery"
     | "high_value_approval"
     | "schema_self_healed"

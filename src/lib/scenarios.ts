@@ -3,7 +3,7 @@ import type { IncomingEventPayload } from "./types";
 export const PROBLEM_SCENARIOS: IncomingEventPayload[] = [
   {
     id: "prob_healthy_vip_00",
-    scenarioId: "flash-sale-429-oversell",
+    scenarioId: "vip-order-intake",
     title: "VIP Order Intake -> HubSpot Sync -> Slack #ops",
     problemStatement:
       "Verified Shopify wholesale order ($85.00 < $100 autonomous cap) runs end-to-end across n8n, Make.com, and Zapier: Prompt Shield, node:vm expression formatting, policy check, and live webhook dispatch with SHA-256 execution proofs.",

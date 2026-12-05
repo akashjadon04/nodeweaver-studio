@@ -754,8 +754,8 @@ export default function NodeWeaverStudioPage() {
                     <div className="font-code text-[10px] text-[#5C574F] mt-0.5">{agent.roleTitle}</div>
                     <p className="mt-1.5 text-[11px] text-[#161513] line-clamp-3">{agent.reasoning}</p>
                     {agent.toolCalls[0] && (
-                      <div className="mt-2 rounded border border-[#E5DEC9] bg-white px-2 py-1 font-code text-[10px] text-[#0F766E] truncate">
-                        tool: {agent.toolCalls[0].tool}()
+                      <div className="mt-2 rounded border border-[#E5DEC9] bg-white px-2 py-1 font-code text-[10px] leading-tight text-[#0F766E] break-all">
+                        {agent.toolCalls[0].tool}()
                       </div>
                     )}
                   </div>

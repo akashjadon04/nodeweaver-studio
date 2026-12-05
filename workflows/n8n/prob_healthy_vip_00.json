@@ -12,7 +12,7 @@
       ],
       "parameters": {
         "httpMethod": "POST",
-        "path": "/webhook/flash-sale-429-oversell",
+        "path": "/webhook/vip-order-intake",
         "responseMode": "onReceived"
       },
       "retryOnFail": false,
