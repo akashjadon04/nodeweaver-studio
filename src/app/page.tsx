@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertOctagon,
   Bot,
@@ -8,12 +9,14 @@ import {
   Cpu,
   Key,
   Layers,
+  LogOut,
   PauseCircle,
   Play,
   RefreshCw,
   ShieldAlert,
   Sparkles,
   Terminal,
+  UserCircle2,
   Wand2,
   XCircle,
 } from "lucide-react";
@@ -31,9 +34,9 @@ import type {
   VisualNodeSpec,
 } from "@/lib/types";
 
-const STORAGE_KEY = "nodeweaver_workspace_v3";
-
 export default function NodeWeaverStudioPage() {
+  const router = useRouter();
+  const [currentUser, setCurrentUser] = useState<{ id: string; name: string; email: string } | null>(null);
   const [scenarios, setScenarios] = useState<IncomingEventPayload[]>([]);
   const [runs, setRuns] = useState<PipelineRunRecord[]>([]);
   const [dlq, setDlq] = useState<DeadLetterEntry[]>([]);
@@ -70,75 +73,34 @@ export default function NodeWeaverStudioPage() {
     setTimeout(() => setToastMsg((prev) => (prev === msg ? null : prev)), 4000);
   }, []);
 
-  const persistWorkspace = useCallback(
-    (nextRuns: PipelineRunRecord[], nextDlq: DeadLetterEntry[], nextAudit: AuditLedgerEntry[]) => {
-      try {
-        localStorage.setItem(
-          STORAGE_KEY,
-          JSON.stringify({
-            runs: nextRuns.slice(0, 12),
-            dlq: nextDlq.slice(0, 12),
-            auditLog: nextAudit.slice(0, 20),
-          })
-        );
-      } catch {
-        // ignore storage quota
-      }
-    },
-    []
-  );
-
   const loadWorkspace = useCallback(async () => {
     try {
       const resp = await fetch("/api/pipeline", { cache: "no-store" });
+      if (resp.status === 401) {
+        router.replace("/signin");
+        return;
+      }
       const data = (await resp.json()) as {
+        user?: { id: string; name: string; email: string } | null;
         scenarios: IncomingEventPayload[];
         runs: PipelineRunRecord[];
         dlq: DeadLetterEntry[];
         auditLog: AuditLedgerEntry[];
       };
-
+      if (data.user) setCurrentUser(data.user);
       setScenarios(data.scenarios || []);
-      let mergedRuns = data.runs || [];
-      let mergedDlq = data.dlq || [];
-      let mergedAudit = data.auditLog || [];
-
-      try {
-        const cachedRaw = localStorage.getItem(STORAGE_KEY);
-        if (cachedRaw) {
-          const cached = JSON.parse(cachedRaw) as {
-            runs?: PipelineRunRecord[];
-            dlq?: DeadLetterEntry[];
-            auditLog?: AuditLedgerEntry[];
-          };
-          if (cached.runs?.length) {
-            const seen = new Set(mergedRuns.map((r) => r.runId));
-            mergedRuns = [...mergedRuns, ...cached.runs.filter((r) => !seen.has(r.runId))].slice(0, 12);
-          }
-          if (cached.dlq?.length) {
-            const seen = new Set(mergedDlq.map((d) => d.id));
-            mergedDlq = [...mergedDlq, ...cached.dlq.filter((d) => !seen.has(d.id))].slice(0, 12);
-          }
-          if (cached.auditLog?.length) {
-            const seen = new Set(mergedAudit.map((a) => a.id));
-            mergedAudit = [...mergedAudit, ...cached.auditLog.filter((a) => !seen.has(a.id))].slice(0, 20);
-          }
-        }
-      } catch {
-        // ignore bad localStorage
-      }
-
-      setRuns(mergedRuns);
-      setDlq(mergedDlq);
-      setAuditLog(mergedAudit);
-      if (mergedRuns[0]) {
-        setSelectedRunId((cur) => cur || mergedRuns[0].runId);
-        setSelectedNode((cur) => cur || mergedRuns[0].graphs.n8n.nodes[0]);
+      const nextRuns = data.runs || [];
+      setRuns(nextRuns);
+      setDlq(data.dlq || []);
+      setAuditLog(data.auditLog || []);
+      if (nextRuns[0]) {
+        setSelectedRunId((cur) => cur || nextRuns[0].runId);
+        setSelectedNode((cur) => cur || nextRuns[0].graphs.n8n.nodes[0]);
       }
     } catch {
       showToast("Failed to reach pipeline control API");
     }
-  }, [showToast]);
+  }, [router, showToast]);
 
   useEffect(() => {
     void loadWorkspace();
@@ -164,17 +126,11 @@ export default function NodeWeaverStudioPage() {
               customAmountUsd,
               faultOverrides: faults,
               byokApiKey: byokKey || undefined,
-              clientRuns: runs,
-              clientDlq: dlq,
-              clientAudit: auditLog,
             }
           : {
               scenarioIndex: selectedScenarioIdx,
               faultOverrides: faults,
               byokApiKey: byokKey || undefined,
-              clientRuns: runs,
-              clientDlq: dlq,
-              clientAudit: auditLog,
             };
 
       const resp = await fetch("/api/pipeline", {
@@ -202,7 +158,6 @@ export default function NodeWeaverStudioPage() {
       setRuns(nextRuns);
       setDlq(nextDlq);
       setAuditLog(nextAudit);
-      persistWorkspace(nextRuns, nextDlq, nextAudit);
       setSelectedRunId(data.run.runId);
       setSelectedNode(data.run.graphs.n8n.nodes[3] || data.run.graphs.n8n.nodes[0]);
       showToast(
@@ -221,6 +176,16 @@ export default function NodeWeaverStudioPage() {
     }
   };
 
+  const handleSignOut = async () => {
+    try {
+      await fetch("/api/auth/session", { method: "DELETE" });
+    } catch {
+      // ignore network glitches
+    }
+    router.replace("/signin");
+    router.refresh();
+  };
+
   const handleHitlDecide = async (
     runId: string,
     decision: "approve" | "reject",
@@ -229,7 +194,6 @@ export default function NodeWeaverStudioPage() {
   ) => {
     setBusyAction("hitl");
     try {
-      const targetRun = runs.find((r) => r.runId === runId);
       const resp = await fetch("/api/pipeline", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -239,10 +203,6 @@ export default function NodeWeaverStudioPage() {
           decision,
           editedAmountUsd,
           operatorNote,
-          targetRun,
-          clientRuns: runs,
-          clientDlq: dlq,
-          clientAudit: auditLog,
         }),
       });
       const data = (await resp.json()) as {
@@ -258,7 +218,6 @@ export default function NodeWeaverStudioPage() {
         setRuns(nextRuns);
         setDlq(nextDlq);
         setAuditLog(nextAudit);
-        persistWorkspace(nextRuns, nextDlq, nextAudit);
         setSelectedNode(data.run.graphs.n8n.nodes[4]);
         showToast(
           decision === "approve"
@@ -280,9 +239,6 @@ export default function NodeWeaverStudioPage() {
         body: JSON.stringify({
           action: "dlq_replay",
           dlqId,
-          clientRuns: runs,
-          clientDlq: dlq,
-          clientAudit: auditLog,
         }),
       });
       const data = (await resp.json()) as {
@@ -297,7 +253,6 @@ export default function NodeWeaverStudioPage() {
         setRuns(nextRuns);
         setDlq(nextDlq);
         setAuditLog(nextAudit);
-        persistWorkspace(nextRuns, nextDlq, nextAudit);
         showToast("Self-Healing Agent patched failed node & replayed DLQ!");
       }
     } finally {
@@ -449,6 +404,25 @@ export default function NodeWeaverStudioPage() {
               <Terminal className="h-3.5 w-3.5 text-[#0F766E]" />
               Verify 8 Evals
             </button>
+
+            {currentUser && (
+              <div className="inline-flex items-center gap-2 rounded-lg border border-[#DDD4C3] bg-[#FAF7F0] pl-2.5 pr-1 py-1 text-xs">
+                <UserCircle2 className="h-3.5 w-3.5 text-[#0F766E]" />
+                <span className="font-semibold text-[#161513] max-w-[110px] truncate" title={currentUser.email}>
+                  {currentUser.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  aria-label="Sign out"
+                  title="Sign out"
+                  className="inline-flex items-center gap-1 rounded-md border border-[#D6CEBC] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#5C574F] hover:text-[#C2410C] cursor-pointer"
+                >
+                  <LogOut className="h-3 w-3" />
+                  <span className="hidden sm:inline">Sign out</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -829,7 +803,7 @@ export default function NodeWeaverStudioPage() {
                           : "Verify HTTP 200 & SHA-256 Proofs"
                       }
                       rolesPillLabel="Assigned Agents"
-                      pmRoleTitle="Akash Jadon (HITL)"
+                      pmRoleTitle={currentUser ? `${currentUser.name} (HITL)` : "Operator (HITL)"}
                       pmRoleSubtitle="Human Intervention Approver"
                       uxRoleTitle="Self-Heal & Ops Agent"
                       uxRoleSubtitle="node:vm Repair & Webhook Dispatch"

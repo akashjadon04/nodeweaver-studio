@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { getSessionUser, type AuthenticatedUser } from "@/lib/auth";
 import { PROBLEM_SCENARIOS } from "@/lib/scenarios";
 import {
   decideHitlRun,
@@ -7,9 +8,9 @@ import {
   executePipelineRun,
   getStateSnapshot,
   healAndReplayDlq,
-  hydrateStateSnapshot,
+  isOfflineTestMode,
 } from "@/lib/store";
-import type { DeadLetterEntry, AuditLedgerEntry, IncomingEventPayload, PipelineRunRecord } from "@/lib/types";
+import type { IncomingEventPayload, PipelineRunRecord } from "@/lib/types";
 
 const FaultsSchema = z.object({
   simulateRateLimit429: z.boolean().default(false),
@@ -91,9 +92,18 @@ function buildCustomEvent(prompt: string, amountUsd: number, faults: z.infer<typ
 }
 
 export async function GET(req: NextRequest) {
-  await ensureSeededState(req.nextUrl.origin);
-  const snap = getStateSnapshot();
+  let sessionUser: AuthenticatedUser | null = null;
+  if (!isOfflineTestMode()) {
+    sessionUser = await getSessionUser(req);
+    if (!sessionUser) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+  }
+
+  await ensureSeededState(req.nextUrl.origin, sessionUser ?? undefined);
+  const snap = await getStateSnapshot(sessionUser?.id);
   return NextResponse.json({
+    user: sessionUser,
     scenarios: PROBLEM_SCENARIOS,
     runs: snap.runs,
     dlq: snap.dlq,
@@ -104,16 +114,16 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  await ensureSeededState(req.nextUrl.origin);
-  const body = (await req.json()) as Record<string, unknown>;
-
-  if (Array.isArray(body.clientRuns) || Array.isArray(body.clientDlq) || Array.isArray(body.clientAudit)) {
-    hydrateStateSnapshot(
-      body.clientRuns as PipelineRunRecord[] | undefined,
-      body.clientDlq as DeadLetterEntry[] | undefined,
-      body.clientAudit as AuditLedgerEntry[] | undefined
-    );
+  let sessionUser: AuthenticatedUser | null = null;
+  if (!isOfflineTestMode()) {
+    sessionUser = await getSessionUser(req);
+    if (!sessionUser) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
   }
+
+  await ensureSeededState(req.nextUrl.origin, sessionUser ?? undefined);
+  const body = (await req.json()) as Record<string, unknown>;
 
   if (body.action === "hitl_decide") {
     const runId = String(body.runId || "");
@@ -126,16 +136,17 @@ export async function POST(req: NextRequest) {
     const updated = await decideHitlRun({
       runId,
       decision,
-      actor: "Akash Jadon",
+      actor: sessionUser?.name || "Operator",
       baseUrl: req.nextUrl.origin,
       editedAmountUsd,
       operatorNote,
-      targetRun: body.targetRun as PipelineRunRecord | undefined,
+      targetRun: isOfflineTestMode() ? (body.targetRun as PipelineRunRecord | undefined) : undefined,
+      userId: sessionUser?.id,
     });
     if (!updated) {
       return NextResponse.json({ error: "Paused run not found" }, { status: 404 });
     }
-    const snap = getStateSnapshot();
+    const snap = await getStateSnapshot(sessionUser?.id);
     return NextResponse.json({
       ok: true,
       run: updated,
@@ -147,11 +158,11 @@ export async function POST(req: NextRequest) {
 
   if (body.action === "dlq_replay") {
     const dlqId = String(body.dlqId || "");
-    const replayed = await healAndReplayDlq(dlqId, req.nextUrl.origin);
+    const replayed = await healAndReplayDlq(dlqId, req.nextUrl.origin, sessionUser?.id);
     if (!replayed) {
       return NextResponse.json({ error: "DLQ entry not found" }, { status: 404 });
     }
-    const snap = getStateSnapshot();
+    const snap = await getStateSnapshot(sessionUser?.id);
     return NextResponse.json({
       ok: true,
       replayed,
@@ -196,8 +207,13 @@ export async function POST(req: NextRequest) {
     };
   }
 
-  const run = await executePipelineRun(event, req.nextUrl.origin, parsed.data.byokApiKey);
-  const snap = getStateSnapshot();
+  const run = await executePipelineRun(
+    event,
+    req.nextUrl.origin,
+    parsed.data.byokApiKey,
+    sessionUser?.id
+  );
+  const snap = await getStateSnapshot(sessionUser?.id);
 
   return NextResponse.json({
     ok: true,

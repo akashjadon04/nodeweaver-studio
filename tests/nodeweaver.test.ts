@@ -1,4 +1,7 @@
+import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
+import { GET as pipelineGetRoute } from "../src/app/api/pipeline/route";
+import { hasDatabaseUrl } from "../src/db";
 import { runAutonomousAgentsAndEngines } from "../src/lib/agents/orchestrator";
 import { synthesizeNodeRepair } from "../src/lib/agents/repair";
 import { runShieldAgent } from "../src/lib/agents/shield";
@@ -114,5 +117,19 @@ describe("NodeWeaver Studio — Tri-Engine Agents, Repair & Governance", () => {
     const report = await runEvalBenchmarkSuite();
     expect(report.failed).toBe(0);
     expect(report.passRate).toBe(100);
+  });
+
+  it("supports offline Vitest fallback when DATABASE_URL is absent while keeping SQL schema typed", async () => {
+    const prevUrl = process.env.DATABASE_URL;
+    process.env.DATABASE_URL = "";
+    expect(hasDatabaseUrl()).toBe(false);
+    const req = new NextRequest("http://127.0.0.1:3005/api/pipeline");
+    const res = await pipelineGetRoute(req);
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { runs?: unknown[]; scenarios?: unknown[] };
+    expect(Array.isArray(json.runs)).toBe(true);
+    expect(Array.isArray(json.scenarios)).toBe(true);
+    if (prevUrl !== undefined) process.env.DATABASE_URL = prevUrl;
+    else delete process.env.DATABASE_URL;
   });
 });

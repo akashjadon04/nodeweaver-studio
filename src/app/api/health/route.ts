@@ -1,16 +1,29 @@
+import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { ensureSeededState, getStateSnapshot } from "@/lib/store";
+import { getDb, hasDatabaseUrl } from "@/db";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
-  await ensureSeededState("http://127.0.0.1:3005");
-  const snap = getStateSnapshot();
+  let dbConnected = false;
+  if (hasDatabaseUrl()) {
+    try {
+      await getDb().execute(sql`SELECT 1`);
+      dbConnected = true;
+    } catch {
+      dbConnected = false;
+    }
+  }
+
   return NextResponse.json({
     status: "ok",
     service: "nodeweaver-studio",
     engines: ["n8n", "make", "zapier"],
     mcpEndpoint: "/api/mcp",
-    runsCount: snap.runs.length,
-    openDlqCount: snap.dlq.filter((d) => d.status === "open").length,
-    spendUsedUsd: snap.spendUsedUsd,
+    storageEngine: "neon-postgres-sql",
+    authEngine: "better-auth",
+    databaseConfigured: hasDatabaseUrl(),
+    databaseConnected: dbConnected,
+    timestamp: new Date().toISOString(),
   });
 }

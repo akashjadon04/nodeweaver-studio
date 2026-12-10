@@ -39,9 +39,10 @@ const TOOL_CATALOG = [
 
 export async function handleMcpJsonRpc(
   req: { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> },
-  callerScopes: string[] = ["read:runs", "dispatch:automation", "read:audit"]
+  callerScopes: string[] = ["read:runs", "dispatch:automation", "read:audit"],
+  user?: { id: string; name: string; email: string }
 ) {
-  await ensureSeededState("http://127.0.0.1:3005");
+  await ensureSeededState("http://127.0.0.1:3005", user);
   const id = req.id ?? 1;
 
   if (req.method === "initialize") {
@@ -89,7 +90,7 @@ export async function handleMcpJsonRpc(
       };
     }
 
-    const snap = getStateSnapshot();
+    const snap = await getStateSnapshot(user?.id);
     if (toolName === "list_runs") {
       return {
         jsonrpc: "2.0",
@@ -119,7 +120,7 @@ export async function handleMcpJsonRpc(
       const idx = Number(args.scenarioIndex ?? 0);
       const base = PROBLEM_SCENARIOS[idx] || PROBLEM_SCENARIOS[0];
       const shield = runShieldAgent(base);
-      const run = await executePipelineRun(base, "http://127.0.0.1:3005");
+      const run = await executePipelineRun(base, "http://127.0.0.1:3005", undefined, user?.id);
       return {
         jsonrpc: "2.0",
         id,
@@ -183,8 +184,9 @@ export async function handleMcpJsonRpc(
       const decided = await decideHitlRun({
         runId,
         decision: "approve",
-        actor: "MCP Scoped Approver",
+        actor: user?.name || "MCP Scoped Approver",
         baseUrl: "http://127.0.0.1:3005",
+        userId: user?.id,
       });
       return {
         jsonrpc: "2.0",
