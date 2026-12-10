@@ -2,11 +2,9 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Eye, EyeOff, ShieldCheck, UserPlus } from "lucide-react";
 
 export default function NodeWeaverSignUpPage() {
-  const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -40,8 +38,7 @@ export default function NodeWeaverSignUpPage() {
         setError(data.message || data.error?.message || "Could not create operator account.");
         return;
       }
-      router.replace("/");
-      router.refresh();
+      window.location.assign("/");
     } catch {
       setError("Network error while provisioning account.");
     } finally {

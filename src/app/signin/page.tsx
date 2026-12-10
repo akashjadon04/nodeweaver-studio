@@ -2,11 +2,9 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Lock, PlayCircle, ShieldCheck } from "lucide-react";
 
 export default function NodeWeaverSignInPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("akash@akashworks.online");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
@@ -18,8 +16,8 @@ export default function NodeWeaverSignInPage() {
       typeof window !== "undefined"
         ? new URLSearchParams(window.location.search).get("next")
         : null;
-    router.replace(nextParam && nextParam.startsWith("/") ? nextParam : "/");
-    router.refresh();
+    const target = nextParam && nextParam.startsWith("/") ? nextParam : "/";
+    window.location.assign(target);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -34,6 +32,7 @@ export default function NodeWeaverSignInPage() {
           email: email.trim().toLowerCase(),
           password,
         }),
+        signal: AbortSignal.timeout(12000),
       });
       const data = (await res.json().catch(() => ({}))) as {
         message?: string;
@@ -45,7 +44,7 @@ export default function NodeWeaverSignInPage() {
       }
       navigateNext();
     } catch {
-      setError("Network error while signing in.");
+      setError("Connection timed out or interrupted. Please try signing in again.");
     } finally {
       setBusy(false);
     }
@@ -55,7 +54,10 @@ export default function NodeWeaverSignInPage() {
     setError(null);
     setBusy(true);
     try {
-      const res = await fetch("/api/auth/demo", { method: "POST" });
+      const res = await fetch("/api/auth/demo", {
+        method: "POST",
+        signal: AbortSignal.timeout(12000),
+      });
       if (!res.ok) {
         setError("Failed to start demo operator session.");
         return;

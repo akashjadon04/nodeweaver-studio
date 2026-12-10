@@ -395,10 +395,30 @@ export async function decideHitlRun(params: {
     if (params.decision === "approve") {
       gateNode.status = "succeeded";
       gateNode.outputPreview = { approvedBy: params.actor, amountUsd: finalAmount };
+      gateNode.proof = buildNodeExecutionProof({
+        nodeId: gateNode.id,
+        platform,
+        runtimeEngine: "hmac-policy",
+        endpointOrRuntime: "policy://hitl-cap-100",
+        httpStatus: 200,
+        measuredLatencyMs: Math.max(1, gateNode.latencyMs || 2),
+        requestPayload: gateNode.inputPreview,
+        responsePayload: gateNode.outputPreview,
+      });
       if (errNode) {
         errNode.status = "succeeded";
         errNode.latencyMs = 1;
         errNode.outputPreview = { standby: true, hitlResolved: true };
+        errNode.proof = buildNodeExecutionProof({
+          nodeId: errNode.id,
+          platform,
+          runtimeEngine: "hmac-policy",
+          endpointOrRuntime: "policy://error-catch-standby",
+          httpStatus: 200,
+          measuredLatencyMs: 1,
+          requestPayload: errNode.inputPreview,
+          responsePayload: errNode.outputPreview,
+        });
       }
       const url = run.event.faults.externalWebhookUrl || `/api/webhooks/sink/${platform}`;
       const startedAt = performance.now();
@@ -460,11 +480,32 @@ export async function decideHitlRun(params: {
       g.edges = g.edges.map((e) => ({ ...e, active: e.kind !== "error" }));
     } else {
       gateNode.status = "blocked";
+      gateNode.outputPreview = { rejectedBy: params.actor, amountUsd: finalAmount };
+      gateNode.proof = buildNodeExecutionProof({
+        nodeId: gateNode.id,
+        platform,
+        runtimeEngine: "hmac-policy",
+        endpointOrRuntime: "policy://hitl-cap-100",
+        httpStatus: 403,
+        measuredLatencyMs: Math.max(1, gateNode.latencyMs || 2),
+        requestPayload: gateNode.inputPreview,
+        responsePayload: gateNode.outputPreview,
+      });
       actionNode.status = "skipped";
       actionNode.outputPreview = { haltedByOperator: params.actor };
       if (errNode) {
         errNode.status = "error_caught";
         errNode.outputPreview = { haltedByOperator: params.actor };
+        errNode.proof = buildNodeExecutionProof({
+          nodeId: errNode.id,
+          platform,
+          runtimeEngine: "hmac-policy",
+          endpointOrRuntime: "policy://error-catch-halted",
+          httpStatus: 403,
+          measuredLatencyMs: 1,
+          requestPayload: errNode.inputPreview,
+          responsePayload: errNode.outputPreview,
+        });
       }
     }
   }

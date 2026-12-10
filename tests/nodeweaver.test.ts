@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { GET as pipelineGetRoute } from "../src/app/api/pipeline/route";
 import { hasDatabaseUrl } from "../src/db";
+import { decideHitlRun, executePipelineRun } from "../src/lib/store";
 import { runAutonomousAgentsAndEngines } from "../src/lib/agents/orchestrator";
 import { synthesizeNodeRepair } from "../src/lib/agents/repair";
 import { runShieldAgent } from "../src/lib/agents/shield";
@@ -129,6 +130,29 @@ describe("NodeWeaver Studio — Tri-Engine Agents, Repair & Governance", () => {
     const json = (await res.json()) as { runs?: unknown[]; scenarios?: unknown[] };
     expect(Array.isArray(json.runs)).toBe(true);
     expect(Array.isArray(json.scenarios)).toBe(true);
+    if (prevUrl !== undefined) process.env.DATABASE_URL = prevUrl;
+    else delete process.env.DATABASE_URL;
+  });
+
+  it("re-signs policy gate proof cryptographically after HITL approval", async () => {
+    const prevUrl = process.env.DATABASE_URL;
+    process.env.DATABASE_URL = "";
+    const run = await executePipelineRun(PROBLEM_SCENARIOS[1], "http://127.0.0.1:3005");
+    expect(run.status).toBe("pending_approval");
+    const updated = await decideHitlRun({
+      runId: run.runId,
+      decision: "approve",
+      actor: "Maya Patel",
+      baseUrl: "http://127.0.0.1:3005",
+    });
+    expect(updated?.status).toBe("completed");
+    const gateNode = updated!.graphs.n8n.nodes[3];
+    const verified = verifyNodeExecutionProof(
+      gateNode.proof!,
+      gateNode.inputPreview,
+      gateNode.outputPreview
+    );
+    expect(verified.valid).toBe(true);
     if (prevUrl !== undefined) process.env.DATABASE_URL = prevUrl;
     else delete process.env.DATABASE_URL;
   });
